@@ -9,6 +9,7 @@ using System.Windows.Forms;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Linq;
+using System.Collections.Generic;
 
 namespace Korsar {
 internal static class Program {
@@ -18,7 +19,7 @@ internal static class Program {
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new MainForm());
     }
-    public static string FileName(string dir, string title,string url) {
+    public static string FileName(string dir, string title,string url,int number=0) {
         string clean=Regex.Replace(title,@"[\\/:*?""<>|\p{Cc}]+"," – ").Trim(' ','.');
         clean=Regex.Replace(clean,@"\s+"," ");
         if(clean=="") clean="Regattabericht";
@@ -26,7 +27,7 @@ internal static class Program {
         if(room<15) throw new IOException("Bitte einen kürzeren Zielpfad wählen.");
         clean=clean.Substring(0,Math.Min(room,clean.Length)).TrimEnd(' ','.');
         if(char.IsHighSurrogate(clean.Last())) clean=clean.Substring(0,clean.Length-1);
-        return Path.Combine(dir,clean+Suffix(url));
+        return Path.Combine(dir,number>0 ? Chronology.Prefix(number)+clean+".odt" : clean+Suffix(url));
     }
     static string Suffix(string url) {
         using(var sha=System.Security.Cryptography.SHA256.Create())
@@ -36,6 +37,49 @@ internal static class Program {
         string suffix=Suffix(url);
         return Directory.Exists(folder) ? Directory.EnumerateFiles(folder,"*.odt")
             .FirstOrDefault(f=>!Path.GetFileName(f).StartsWith("~") && f.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)) : null;
+    }
+    // Numbered files have no visible hash. Identify them through the source link inside the ODT.
+    static Dictionary<string,string> Reports(string dir,Action<string> warn) {
+        var result=new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach(var path in Directory.EnumerateFiles(dir,"*.odt")) {
+            string name=Path.GetFileName(path);
+            if(!Regex.IsMatch(name,@"^\d{2,}_| \[[0-9A-F]{8}\]\.odt$") || name.StartsWith("~") ||
+               name.EndsWith(".unvollständig.odt",StringComparison.OrdinalIgnoreCase)) continue;
+            try {
+                string key=Odt.ReadInfo(path).Url.TrimEnd('/');
+                if(result.ContainsKey(key)) { warn("Doppelter Bericht · "+name); continue; }
+                result.Add(key,path);
+            } catch(Exception e) { warn("Datei nicht zugeordnet · "+name+" · "+e.Message); }
+        }
+        return result;
+    }
+    static string Renumber(string path,int number) {
+        var name=Regex.Replace(Path.GetFileNameWithoutExtension(path),@" \[[0-9A-F]{8}\]$","");
+        name=Regex.Replace(name,@"^\d{2,}_","");
+        string target=Path.Combine(Path.GetDirectoryName(path),Chronology.Prefix(number)+name+".odt");
+        if(!String.Equals(path,target,StringComparison.OrdinalIgnoreCase)) File.Move(path,target);
+        return target;
+    }
+    public static int CopySelection(string[] paths,CancellationToken cancel,Action<string> log,Action<int,string> progress) {
+        var files=new Dictionary<Entry,string>();
+        foreach(var path in paths) {
+            cancel.ThrowIfCancellationRequested();
+            try { files.Add(Odt.ReadInfo(path),path); }
+            catch(Exception e) { log(Path.GetFileName(path)+" · "+e.Message); }
+        }
+        var sorted=Chronology.Sort(files.Keys,log);
+        int saved=0;
+        for(int i=0;i<sorted.Count;i++) {
+            cancel.ThrowIfCancellationRequested();
+            string path=files[sorted[i]];
+            try {
+                var copy=Odt.CopyWithPhotosLast(path,cancel,null,sorted[i].Url,i+1);
+                log("Kopie · "+copy); saved++;
+            } catch(OperationCanceledException) { throw; }
+            catch(Exception e) { log(Path.GetFileName(path)+" · "+e.Message); }
+            progress((i+1)*100/sorted.Count,"Sortiere Berichte · "+(i+1)+" von "+sorted.Count);
+        }
+        return saved;
     }
     public static string Run(int year,string dir,ChatGPT chat,CancellationToken stop,Action<string> message,Action<int,string> progress,Func<string,string,byte[]> transport=null) {
         Directory.CreateDirectory(dir);
@@ -49,23 +93,28 @@ internal static class Program {
             try {
                 var entries=online.Discover(year,warn);
                 int i=0,total=entries.Count;
+                var existing=Reports(dir,warn);
                 log(total+" Berichte für "+year+" gefunden.");
                 foreach(var entry in entries) {
                     stop.ThrowIfCancellationRequested();
-                    string path=Existing(dir,entry.Url);
+                    string path;
+                    existing.TryGetValue(entry.Url.TrimEnd('/'),out path);
                     string prefix=(i+1)+" von "+total+" · ";
                     var tmp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
                     try {
-                        if(path!=null) { skipped++; log("Vorhanden · "+Path.GetFileName(path)); continue; }
+                        if(path!=null) {
+                            string numbered=Renumber(path,i+1);
+                            skipped++; log((path==numbered?"Vorhanden":"Nummeriert")+" · "+Path.GetFileName(numbered)); continue;
+                        }
                         var old=Existing(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dir)),"Redigiert"),entry.Url);
                         if(old!=null) {
-                            string copy=Odt.CopyWithPhotosLast(old,stop,dir,entry.Url);
+                            string copy=Odt.CopyWithPhotosLast(old,stop,dir,entry.Url,i+1);
                             log("Ohne Neuübersetzung übernommen · "+Path.GetFileName(copy)); saved++; continue;
                         }
                         log(prefix+entry.Title);
                         string translated=chat.Translate(entry,(n,max,stage)=>progress(
                             (int)((i+0.8*n/max)*100/total),prefix+stage+" …"));
-                        path=FileName(dir,translated,entry.Url);
+                        path=FileName(dir,translated,entry.Url,i+1);
                         if(ChatGPT.NeedsEdit(translated) || entry.Blocks.Any(b=>b.Kind!="img" && ChatGPT.NeedsEdit(b.Text)))
                             warn("Wortwahl oder Wochentag bitte prüfen · "+entry.Title);
                         int expected=entry.Blocks.Count(b=>b.Kind=="img"),current=0,count;
@@ -162,7 +211,7 @@ internal sealed class MainForm : Form {
         ButtonStyle(run,teal,Color.White);
         Place(open,446,291,259,45,"Berichte öffnen");
         ButtonStyle(open,Color.FromArgb(221,232,240),navy);
-        Place(layout,28,348,677,35,"Vorhandene ODTs · deutsche Dateinamen und Bilder ans Ende");
+        Place(layout,28,348,677,35,"Vorhandene ODTs chronologisch nummerieren und Bilder ans Ende verschieben");
         ButtonStyle(layout,Color.FromArgb(221,232,240),navy);
         layout.Click+=RunClicked;
         Place(state,28,399,677,27,"Bereit");
@@ -216,19 +265,7 @@ internal sealed class MainForm : Form {
             Action<string> log=s=>BeginInvoke(new Action(()=>history.AppendText(s+Environment.NewLine)));
             Action<int,string> progress=(n,s)=>BeginInvoke(new Action(()=>{bar.Value=n;state.Text=s;}));
             if(oldFiles!=null) {
-                int saved=0;
-                for(int i=0;i<oldFiles.Length;i++) {
-                    token.ThrowIfCancellationRequested();
-                    string path=oldFiles[i];
-                    state.Text="Ordne Bilder an · "+(i+1)+" von "+oldFiles.Length;
-                    try {
-                        var copy=await Task.Run(()=>Odt.CopyWithPhotosLast(path,token));
-                        history.AppendText("Kopie · "+copy+Environment.NewLine);
-                        saved++;
-                    } catch(OperationCanceledException) { throw; }
-                    catch(Exception ex) { history.AppendText(Path.GetFileName(path)+" · "+ex.Message+Environment.NewLine); }
-                    bar.Value=(i+1)*100/oldFiles.Length;
-                }
+                int saved=await Task.Run(()=>Program.CopySelection(oldFiles,token,log,progress));
                 state.Text=saved+" von "+oldFiles.Length+" Kopien erstellt · Originale unverändert";
                 return;
             }

@@ -96,7 +96,7 @@ internal sealed class Online {
             catch(OperationCanceledException) { throw; }
             catch(Exception e) { warn("Bericht nicht gelesen · "+entry.Url+" · "+e.Message); }
         }
-        return selected;
+        return Chronology.Sort(selected,warn);
     }
     void Load(Entry entry) {
         string html=Page(entry.Url);

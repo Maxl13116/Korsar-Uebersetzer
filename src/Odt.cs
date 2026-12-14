@@ -142,7 +142,31 @@ internal static class Odt {
         }
         return doc.ToString(SaveOptions.DisableFormatting);
     }
-    public static string CopyWithPhotosLast(string original,CancellationToken cancel,string destination=null,string expectedUrl=null) {
+    public static Entry ReadInfo(string path) {
+        using(var zip=ZipFile.OpenRead(path)) {
+            var report=zip.GetEntry("content.xml");
+            if(report==null || report.Length>16000000) throw new InvalidDataException("Kein unterstützter Bericht.");
+            XNamespace office="urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            XNamespace text="urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+            XNamespace link="http://www.w3.org/1999/xlink";
+            using(var data=report.Open())
+            using(var reader=XmlReader.Create(data,new XmlReaderSettings {DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=16000000})) {
+                var body=XDocument.Load(reader).Descendants(office+"text").Single();
+                var result=new Entry();
+                foreach(var para in body.Elements(text+"p")) {
+                    string kind=(string)para.Attribute(text+"style-name");
+                    if(kind=="Title") result.Title=para.Value;
+                    if(kind=="Top" && para.Value.StartsWith("KORSAR")) result.Published=Archive.YearOf(para.Value).ToString();
+                    if(kind=="Source") result.Url=para.Descendants(text+"a").Select(a=>Archive.Link((string)a.Attribute(link+"href"))).FirstOrDefault();
+                    if(kind=="p" || kind=="h") result.Blocks.Add(new Block(kind,para.Value));
+                }
+                if(String.IsNullOrEmpty(result.Title) || String.IsNullOrEmpty(result.Url) || result.Published=="")
+                    throw new InvalidDataException("Kein unveränderter Korsar-Bericht.");
+                return result;
+            }
+        }
+    }
+    public static string CopyWithPhotosLast(string original,CancellationToken cancel,string destination=null,string expectedUrl=null,int number=0) {
         var dir=destination??Path.Combine(Path.GetDirectoryName(original),"Bilder am Ende");
         string target;
         var tmp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
@@ -155,7 +179,7 @@ internal static class Odt {
             string content,title,url;
             using(var input=new StreamReader(report.Open(),Encoding.UTF8)) content=PhotosLast(input.ReadToEnd(),out title,out url);
             if(expectedUrl!=null && url.TrimEnd('/')!=expectedUrl.TrimEnd('/')) throw new InvalidDataException("Abweichende Berichtsquelle.");
-            target=Program.FileName(dir,title,url);
+            target=Program.FileName(dir,title,url,number);
             if(original.EndsWith(".unvollständig.odt",StringComparison.OrdinalIgnoreCase)) target=Path.ChangeExtension(target,"unvollständig.odt");
             if(File.Exists(target)) throw new IOException("Kopie bereits vorhanden.");
             Directory.CreateDirectory(dir);

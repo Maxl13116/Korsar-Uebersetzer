@@ -83,12 +83,27 @@ internal static class Tests {
                 var online=new Online(CancellationToken.None,Console.WriteLine);
                 var entries=online.Discover(2026,Console.WriteLine);
                 Check(entries.Count>=10 && entries.Any(x=>x.Title.Contains("Niemiec")),"Saison 2026 mit IDM");
+                var dates=entries.Select(x=>Chronology.Start(x,2026,Console.WriteLine).ToString("MM-dd")).ToList();
+                Console.WriteLine("Regattastarts 2026: "+String.Join(", ",dates));
+                Check(dates.SequenceEqual(dates.OrderBy(x=>x)) &&
+                    new[]{"04-25","05-01","05-16","06-16","06-20","07-18","07-25","08-22","09-18","10-10"}.All(dates.Contains),
+                    "Chronologie aller zehn Regatten 2026");
                 var first=entries.First(x=>x.Url.Contains("puchar-jesieni-charzykowy"));
                 Check(first.Blocks.Count(b=>b.Kind=="img")>=2,"Fotos aus Charzykowy");
                 using(var f=File.Create("live.odt")) Odt.Export(f,first,first.Title,2026,online.Picture,Console.WriteLine);
                 Inspect("live.odt",first.Blocks.Count(b=>b.Kind=="img"));
                 return 0;
             }
+            Check(Chronology.Find("Regaty 25-26.04.2026",2026)==new DateTime(2026,4,25),"Erster Tag im Zeitraum");
+            Check(Chronology.Find("31.05-01.06 Mechelinki",2025)==new DateTime(2025,5,31),"Monatswechsel");
+            Check(Chronology.Find("W dniach 16–19 czerwca 2026 roku",2026)==new DateTime(2026,6,16),"Polnischer Monatsname");
+            Check(Chronology.Find("Puck, 12–14 września 2025r.",2025)==new DateTime(2025,9,12),"Polnische Kurzschreibweise");
+            Check(Chronology.Find("Am 31. Mai bis 1. Juni 2025",2025)==new DateTime(2025,5,31),"Deutscher Monatswechsel");
+            Check(Chronology.Find("Am 16. bis 19. Juni 2026",2026)==new DateTime(2026,6,16),"Deutscher Zeitraum");
+            Check(Chronology.Find("12-13.07 Energa NordCup 2025",2025)==new DateTime(2025,7,12),"Getrenntes Jahr");
+            Check(Chronology.Find("31.02.2026",2026)==DateTime.MaxValue,"Ungültiges Datum");
+            Check(Chronology.Find("2026 · POL 75",2026)==DateTime.MaxValue,"Segelnummer ist kein Datum");
+            Check(Chronology.Prefix(1)=="01_" && Chronology.Prefix(10)=="10_","Zweistellige Nummerierung");
             var entriesByUrl=new Dictionary<string,Entry>();
             var pages=new Queue<string>();
             Archive.ReadPage("<h5>Test 2026r.</h5><p>Text</p><a href='/test/'>Zobacz więcej</a>",Archive.Index,entriesByUrl,pages);
@@ -178,7 +193,7 @@ internal static class Tests {
                 Check(summary.StartsWith("1 gespeichert") && summary.EndsWith("0 Hinweise"),"Jahreslauf mit simuliertem Dienst");
                 var resultFile=Directory.GetFiles(target,"*.odt").Single();
                 Inspect(resultFile,1);
-                Check(Path.GetFileName(resultFile).StartsWith("Regatta 2026 ["),"Deutscher Titel als Dateiname");
+                Check(Path.GetFileName(resultFile)=="01_Regatta 2026.odt","Deutscher Titel als Dateiname");
                 using(var z=ZipFile.OpenRead(resultFile))
                 using(var input=z.GetEntry("content.xml").Open()) {
                     var prose=XDocument.Load(input).Root.Value;
@@ -186,9 +201,27 @@ internal static class Tests {
                     Check(!prose.Contains("/Freitag/") && !prose.Contains(Rough),"Keine Rohfassung im ODT");
                 }
                 Check(Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture).Contains("1 vorhanden"),"Fortsetzen");
+                var early=new Entry{Url="https://korsar.pl/early/",Title="Pierwsze 25–26.04.2026"};
+                early.Blocks.Add(new Block("p","Im April fand unsere erste Regatta statt."));
+                var earlierFile=Program.FileName(target,"Frühjahrsregatta",early.Url);
+                using(var output=File.Create(earlierFile))
+                    Odt.Export(output,early,"Frühjahrsregatta 25.–26. April 2026",2026,x=>data,Console.WriteLine);
+                Func<string,string,byte[]> expanded=(url,payload)=>{
+                    if(url==Archive.Category) return Encoding.UTF8.GetBytes("<h2><a href='/early/'>Pierwsze 25–26.04.2026</a></h2>");
+                    if(url==early.Url) return Encoding.UTF8.GetBytes("<article><div class='entry-content'><p>Im April fand unsere erste Regatta statt.</p></div></article>");
+                    return fixture(url,payload);
+                };
+                var savedBytes=File.ReadAllBytes(resultFile);
+                var expandedResult=Program.Run(2026,target,null,CancellationToken.None,Console.WriteLine,(n,s)=>{},expanded);
+                var later=Path.Combine(target,"02_Regatta 2026.odt");
+                var earlier=Path.Combine(target,"01_Frühjahrsregatta.odt");
+                Check(expandedResult.Contains("2 vorhanden") && File.Exists(earlier) && File.Exists(later) &&
+                      !File.Exists(resultFile) && File.ReadAllBytes(later).SequenceEqual(savedBytes),"Ältere Regatta nachträglich einordnen, Inhalt erhalten");
+                Check(Program.CopySelection(new[]{later,earlier},CancellationToken.None,Console.WriteLine,(n,s)=>{})==2 &&
+                      File.Exists(Path.Combine(target,"Bilder am Ende","01_Frühjahrsregatta 25.–26. April 2026.odt")),"ODT-Auswahl chronologisch kopiert");
                 var legacy=Directory.CreateDirectory(Path.Combine(dir,"Redigiert")).FullName;
                 var oldName=Program.FileName(legacy,"Regaty 2026","https://korsar.pl/test/");
-                File.Copy(resultFile,oldName);
+                File.Copy(later,oldName);
                 var fresh=Path.Combine(dir,"Fertige Berichte");
                 Program.Run(2026,fresh,null,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture);
                 Check(File.Exists(oldName) && File.Exists(Path.Combine(fresh,Path.GetFileName(resultFile))),"Deutsche Kopie vorhandener Übersetzung ohne ChatGPT");

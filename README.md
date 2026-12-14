@@ -28,7 +28,7 @@ Falls Node.js oder npm fehlen, kannst du die [offizielle Codex CLI](https://deve
 
 Zuerst steht der vollständige Bericht einschließlich Autor und Ergebnissen, sofern vorhanden. Der Quellenlink schließt den Text ab. Darunter folgen die Fotos in ihrer ursprünglichen Reihenfolge mit den erkannten Bildunterschriften.
 
-Für ältere, unveränderte Exporte die Schaltfläche **Vorhandene ODTs · deutsche Dateinamen und Bilder ans Ende** verwenden. Mehrere ODTs können gemeinsam ausgewählt werden. Im Unterordner **Bilder am Ende** entstehen Kopien. Die Originaldateien und bestehende Kopien bleiben erhalten. Dieser Vorgang läuft lokal ohne ChatGPT und ohne erneuten Download.
+Für ältere, unveränderte Exporte die Schaltfläche **Vorhandene ODTs chronologisch nummerieren und Bilder ans Ende verschieben** verwenden. Wähle die ODTs einer Saison gemeinsam aus. Die Nummerierung beginnt bei der ältesten Regatta der Auswahl mit 01. Im Unterordner **Bilder am Ende** entstehen Kopien. Die Originaldateien und bestehende Kopien bleiben erhalten. Dieser Vorgang läuft lokal ohne ChatGPT und ohne erneuten Download.
 
 ## Übersetzung und Konto
 
@@ -40,7 +40,9 @@ Jeder Textabschnitt durchläuft zwei Schritte. Zuerst übersetzt Codex mit dem F
 
 Die Übersicht und die paginierte Kategorie »Sprawozdanie« werden zusammengeführt. Auch Auslandsregatten im polnischen Archiv zählen. Vorrang hat das Jahr im Titel. Bei fehlender Jahreszahl dienen ein Datum am Textanfang, das Veröffentlichungsjahr und weitere Jahresangaben als Anhaltspunkte. Unklare Artikel stehen im Protokoll. Die Zuordnung ohne Titeljahr ist eine Schätzung.
 
-Der Dateiname enthält den redigierten deutschen Titel und eine kurze Kennung des Artikellinks. Bestehende Dateien mit demselben Namen werden übersprungen. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
+Die Dateien werden pro Jahr ab dem ersten Regattatag nummeriert, zum Beispiel **01_Frühjahrsregatta.odt**, **02_Maipokal.odt**. Die älteste Regatta kommt zuerst. Ausschlaggebend ist das Datum im Titel, danach ein Datum am Anfang des Berichts. Bei gleichem Datum entscheidet der Artikellink. Fehlt der Regattatag, verwendet das Programm das Veröffentlichungsdatum und vermerkt das im Protokoll. Ohne beide Daten kommt der Bericht ans Ende.
+
+Ein erneuter Jahreslauf erkennt bestehende Exporte in **Fertige Berichte** am enthaltenen Quellenlink und passt bei Bedarf die Dateinummer an. Der Inhalt bleibt unverändert. Die Nummer einer fehlgeschlagenen Übersetzung bleibt bis zum nächsten Lauf frei. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
 
 ## Entwicklung
 
