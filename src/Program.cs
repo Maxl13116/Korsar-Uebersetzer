@@ -89,7 +89,7 @@ internal static class Program {
 internal sealed class MainForm : Form {
     readonly NumericUpDown year=new NumericUpDown();
     readonly TextBox folder=new TextBox(), history=new TextBox();
-    readonly Button connect=new Button();
+    readonly Button connect=new Button(), layout=new Button();
     readonly Label account=new Label();
     readonly Button browse=new Button(), run=new Button(), open=new Button();
     readonly ProgressBar bar=new ProgressBar();
@@ -144,12 +144,15 @@ internal sealed class MainForm : Form {
         ButtonStyle(run,teal,Color.White);
         Place(open,446,291,259,45,"Berichte öffnen");
         ButtonStyle(open,Color.FromArgb(221,232,240),navy);
-        Place(state,28,358,677,27,"Bereit");
-        Place(bar,28,386,677,9);
+        Place(layout,28,348,677,35,"Vorhandene ODTs wählen und Bilder ans Ende verschieben");
+        ButtonStyle(layout,Color.FromArgb(221,232,240),navy);
+        layout.Click+=RunClicked;
+        Place(state,28,399,677,27,"Bereit");
+        Place(bar,28,426,677,9);
         history.Multiline=true; history.ReadOnly=true; history.ScrollBars=ScrollBars.Vertical;
         history.BackColor=Color.White; history.ForeColor=navy; history.BorderStyle=BorderStyle.FixedSingle;
         history.Font=new Font("Segoe UI",9.5f);
-        Place(history,28,415,677,161);
+        Place(history,28,450,677,126);
         browse.Click+=(s,e)=>{
             using(var dialog=new FolderBrowserDialog{Description="Zielordner für die Regattaberichte auswählen",SelectedPath=folder.Text})
                 if(dialog.ShowDialog(this)==DialogResult.OK) folder.Text=dialog.SelectedPath;
@@ -177,15 +180,40 @@ internal sealed class MainForm : Form {
         try {
             bool setup=sender==connect;
             int season=(int)year.Value;
-            string dest=Target(); lastDir=dest;
+            string[] oldFiles=null;
+            if(sender==layout) {
+                using(var picker=new OpenFileDialog{Title="Korsar-Berichte auswählen – die Originale bleiben erhalten",Filter="Korsar-Berichte (*.odt)|*.odt",Multiselect=true}) {
+                    if(picker.ShowDialog(this)!=DialogResult.OK) return;
+                    oldFiles=picker.FileNames;
+                }
+            }
+            string dest=oldFiles==null?Target():Path.Combine(Path.GetDirectoryName(oldFiles[0]),"Bilder am Ende");
+            lastDir=dest;
             history.Clear(); bar.Value=0;
             state.Text="Lese das Archiv von korsar.pl …";
             source=new CancellationTokenSource();
-            year.Enabled=connect.Enabled=folder.Enabled=browse.Enabled=false;
+            year.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=false;
             run.Text="Abbrechen";
             var token=source.Token;
             Action<string> log=s=>BeginInvoke(new Action(()=>history.AppendText(s+Environment.NewLine)));
             Action<int,string> progress=(n,s)=>BeginInvoke(new Action(()=>{bar.Value=n;state.Text=s;}));
+            if(oldFiles!=null) {
+                int saved=0;
+                for(int i=0;i<oldFiles.Length;i++) {
+                    token.ThrowIfCancellationRequested();
+                    string path=oldFiles[i];
+                    state.Text="Ordne Bilder an · "+(i+1)+" von "+oldFiles.Length;
+                    try {
+                        var copy=await Task.Run(()=>Odt.CopyWithPhotosLast(path,token));
+                        history.AppendText("Kopie · "+copy+Environment.NewLine);
+                        saved++;
+                    } catch(OperationCanceledException) { throw; }
+                    catch(Exception ex) { history.AppendText(Path.GetFileName(path)+" · "+ex.Message+Environment.NewLine); }
+                    bar.Value=(i+1)*100/oldFiles.Length;
+                }
+                state.Text=saved+" von "+oldFiles.Length+" Kopien erstellt · Originale unverändert";
+                return;
+            }
             state.Text="Prüfe ChatGPT-Anmeldung …";
             var chat=ChatGPT.Find(token);
             if(chat==null) {
@@ -210,7 +238,7 @@ internal sealed class MainForm : Form {
         finally {
             if(source!=null) source.Dispose();
             source=null; run.Text="Jahr übersetzen und speichern";
-            run.Enabled=year.Enabled=connect.Enabled=folder.Enabled=browse.Enabled=true;
+            run.Enabled=year.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=true;
         }
     }
 }

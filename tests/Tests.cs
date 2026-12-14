@@ -32,6 +32,10 @@ internal static class Tests {
                 using(var input=entry.Open()) XDocument.Load(input);
             using(var input=z.GetEntry("content.xml").Open()) {
                 var xml=XDocument.Load(input);
+                var paras=xml.Descendants().Single(e=>e.Name.LocalName=="text").Elements().ToArray();
+                var styles=paras.Select(p=>p.Attributes().Single(a=>a.Name.LocalName=="style-name").Value).ToArray();
+                Check(styles.Last()=="Source" && styles.SkipWhile(t=>t!="Photo" && t!="PhotoCaption" && t!="caption")
+                    .All(t=>t=="Photo" || t=="PhotoCaption" || t=="caption" || t=="Source"),"Vollständiger Bericht vor allen Fotos");
                 var refs=xml.Descendants().Where(x=>x.Name.LocalName=="image").Select(x=>x.Attributes().First(a=>a.Name.LocalName=="href").Value).ToArray();
                 Check(refs.Length==images && refs.All(path=>path.StartsWith("Pictures/") && z.GetEntry(path)!=null),"Inline-Bilder");
                 foreach(var path in refs) using(var stream=z.GetEntry(path).Open()) using(var photo=Image.FromStream(stream)) Check(photo.Width>0,"JPEG lesbar");
@@ -69,10 +73,8 @@ internal static class Tests {
                 Check(entries.Count>=10 && entries.Any(x=>x.Title.Contains("Niemiec")),"Saison 2026 mit IDM");
                 var first=entries.First(x=>x.Url.Contains("puchar-jesieni-charzykowy"));
                 Check(first.Blocks.Count(b=>b.Kind=="img")>=2,"Fotos aus Charzykowy");
-                first.Blocks=first.Blocks.Where(b=>b.Kind!="img").Take(1).Concat(first.Blocks.Where(b=>b.Kind=="img").Take(1)).ToList();
-                string de=first.Title;
-                using(var f=File.Create("live.odt")) Odt.Export(f,first,de,2026,online.Picture,Console.WriteLine);
-                Inspect("live.odt",1);
+                using(var f=File.Create("live.odt")) Odt.Export(f,first,first.Title,2026,online.Picture,Console.WriteLine);
+                Inspect("live.odt",first.Blocks.Count(b=>b.Kind=="img"));
                 return 0;
             }
             var entriesByUrl=new Dictionary<string,Entry>();
@@ -105,6 +107,43 @@ internal static class Tests {
             using(var stream=File.Create("probe.odt"))
                 Odt.Export(stream,item,"Segeln & Wind <Test>",2026,url=>data,s=>{throw new Exception(s);});
             Inspect("probe.odt",2);
+            string samples=Directory.CreateDirectory("Layout-"+Guid.NewGuid().ToString("N")).FullName;
+            string old=Path.Combine(samples,"Alt.odt");
+            using(var zip=ZipFile.OpenRead("probe.odt"))
+            using(var output=File.Create(old)) {
+                var oldPackage=new Package(output);
+                foreach(var e in zip.Entries) using(var stream=e.Open()) {
+                    if(e.FullName!="content.xml") {
+                        using(var bytes=new MemoryStream()) { stream.CopyTo(bytes); oldPackage.Add(e.FullName,bytes.ToArray()); }
+                        continue;
+                    }
+                    var doc=XDocument.Load(stream);
+                    var ps=doc.Descendants().Single(n=>n.Name.LocalName=="text").Elements().ToList();
+                    Check(ps[ps.Count-5].Value=="Gruß" && ps[ps.Count-3].Value=="Bild 1" &&
+                        ps[ps.Count-4].Descendants().Any(n=>n.Name.LocalName=="image") &&
+                        ps[ps.Count-2].Descendants().Any(n=>n.Name.LocalName=="image"),"Bildunterschrift folgt auf das erste Foto");
+                    var first=ps[ps.Count-4];
+                    var cap=ps[ps.Count-3];
+                    first.Attributes().Single(a=>a.Name.LocalName=="style-name").Value="Photo";
+                    doc.Descendants().Single(n=>n.Name.LocalName=="style" && n.Attributes().Any(a=>a.Value=="PhotoCaption")).Remove();
+                    first.Remove(); cap.Remove();
+                    ps[2].AddBeforeSelf(first,cap);
+                    oldPackage.Add("content.xml",doc.ToString(SaveOptions.DisableFormatting));
+                }
+                oldPackage.Finish();
+            }
+            var before=File.ReadAllBytes(old);
+            string copy=Odt.CopyWithPhotosLast(old,CancellationToken.None);
+            Inspect(copy,2);
+            Check(File.ReadAllBytes(old).SequenceEqual(before),"Vorhandene ODT bleibt unverändert");
+            using(var a=ZipFile.OpenRead("probe.odt"))
+            using(var b=ZipFile.OpenRead(copy)) {
+                foreach(var file in a.Entries) using(var left=file.Open()) using(var right=b.GetEntry(file.FullName).Open())
+                using(var l=new MemoryStream()) using(var r=new MemoryStream()) {
+                    left.CopyTo(l); right.CopyTo(r);
+                    Check(l.ToArray().SequenceEqual(r.ToArray()),"Identisch nach Neuanordnung · "+file.FullName);
+                }
+            }
             string dir=Directory.CreateDirectory("Demo-"+Guid.NewGuid().ToString("N")).FullName;
             var chat=new ChatGPT(System.Reflection.Assembly.GetExecutingAssembly().Location,CancellationToken.None);
             Check(chat.LoggedIn(),"Testanmeldung über CLI");
@@ -157,7 +196,7 @@ internal static class Tests {
                     form.DrawToBitmap(view,new Rectangle(0,0,form.Width,form.Height));
                     view.Save("fenster.png",System.Drawing.Imaging.ImageFormat.Png);
                 }
-                Check(form.Controls.OfType<Button>().Count()==4,"Fenster");
+                Check(form.Controls.OfType<Button>().Count()==5,"Fenster");
             }
             Console.WriteLine(checks+" Prüfungen erfolgreich.");
             return 0;

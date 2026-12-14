@@ -16,6 +16,12 @@ Falls Node.js oder npm fehlen, kannst du die [offizielle Codex CLI](https://deve
 2. **Jahr übersetzen und speichern** anklicken. Nach dem Lauf führt **Berichte öffnen** zu den ODTs und zum Protokoll.
 3. Namen, Segelnummern, Ergebnisse, Datumsangaben und Fachbegriffe redaktionell prüfen. Das Original ist in jedem Dokument verlinkt.
 
+## Fotos unter dem Bericht
+
+Zuerst steht der vollständige Bericht einschließlich Autor und Ergebnissen, sofern vorhanden. Darunter folgen die Fotos in ihrer ursprünglichen Reihenfolge mit den erkannten Bildunterschriften. Zum Schluss steht der Link zum Original.
+
+Für ältere, unveränderte Exporte die Schaltfläche **Vorhandene ODTs wählen und Bilder ans Ende verschieben** verwenden. Mehrere ODTs können gemeinsam ausgewählt werden. Im Unterordner **Bilder am Ende** entstehen Kopien. Die Originaldateien und bestehende Kopien bleiben erhalten. Dieser Vorgang läuft lokal ohne ChatGPT und ohne erneuten Download.
+
 ## Übersetzung und Konto
 
 Texte und Überschriften werden online über [Codex mit deinem ChatGPT-Konto](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) übersetzt. Ein separater API-Schlüssel ist nicht vorgesehen. Die Nutzung zählt zum Codex-Kontingent deines Kontos. Bei Erreichen des Limits später erneut starten. Die EXE liest keine Anmeldedateien oder Browser-Cookies. Codex verwaltet die Anmeldung selbst. Lediglich der Anmeldestatus wird abgefragt.

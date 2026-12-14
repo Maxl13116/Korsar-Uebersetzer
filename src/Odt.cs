@@ -3,6 +3,9 @@ using System.IO;
 using System.Text;
 using System.Linq;
 using System.Xml;
+using System.Xml.Linq;
+using System.IO.Compression;
+using System.Threading;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
@@ -102,6 +105,76 @@ internal static class Odt {
             }
         }
     }
+    // Use the same paragraph layout for new reports and unedited exports from earlier builds.
+    static string PhotosLast(string content) {
+        XNamespace office="urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text="urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace style="urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        XDocument doc;
+        using(var reader=XmlReader.Create(new StringReader(content),new XmlReaderSettings {
+            DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=16000000
+        })) doc=XDocument.Load(reader,LoadOptions.PreserveWhitespace);
+        var body=doc.Descendants(office+"text").Single();
+        var paragraphs=body.Elements(text+"p").ToList();
+        Func<XElement,string> kind=p=>(string)p.Attribute(text+"style-name");
+        var source=paragraphs.SingleOrDefault(p=>kind(p)=="Source");
+        if(source==null || !paragraphs.Any(p=>kind(p)=="Top" && p.Value.StartsWith("KORSAR")))
+            throw new InvalidDataException("Bitte eine unveränderte ODT aus dem Korsar-Übersetzer auswählen.");
+        var photos=paragraphs.Where(p=>kind(p)=="Photo" || kind(p)=="PhotoCaption" || kind(p)=="caption").ToList();
+        foreach(var p in photos) p.Remove();
+        for(int i=0;i<photos.Count;i++) {
+            var photo=photos[i];
+            if(kind(photo)=="Photo" && i+1<photos.Count && kind(photos[i+1])=="caption") {
+                var styles=doc.Root.Element(office+"automatic-styles");
+                if(!styles.Elements(style+"style").Any(x=>(string)x.Attribute(style+"name")=="PhotoCaption")) {
+                    var copy=new XElement(styles.Elements(style+"style").Single(x=>(string)x.Attribute(style+"name")=="Photo"));
+                    copy.SetAttributeValue(style+"name","PhotoCaption");
+                    copy.Element(style+"paragraph-properties").SetAttributeValue(fo+"keep-with-next","always");
+                    styles.Add(copy);
+                }
+                photo.SetAttributeValue(text+"style-name","PhotoCaption");
+            }
+            source.AddBeforeSelf(photo);
+        }
+        return doc.ToString(SaveOptions.DisableFormatting);
+    }
+    public static string CopyWithPhotosLast(string original,CancellationToken cancel) {
+        var dir=Path.Combine(Path.GetDirectoryName(original),"Bilder am Ende");
+        var target=Path.Combine(dir,Path.GetFileName(original));
+        if(File.Exists(target)) throw new IOException("Kopie bereits vorhanden.");
+        var tmp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
+        using(var zip=ZipFile.OpenRead(original)) {
+            var report=zip.GetEntry("content.xml");
+            if(report==null || report.Length>16000000 || zip.Entries.Count>2000 ||
+                zip.Entries.Any(e=>e.Length>64000000 || e.FullName.Any(c=>c>127)) ||
+                zip.Entries.Sum(e=>e.Length)>1000000000)
+                throw new InvalidDataException("Kein unterstützter ODT-Export.");
+            string content;
+            using(var input=new StreamReader(report.Open(),Encoding.UTF8)) content=PhotosLast(input.ReadToEnd());
+            Directory.CreateDirectory(dir);
+            try {
+                using(var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)) {
+                    var package=new Package(output);
+                    package.Add("mimetype",Mime);
+                    package.Add("content.xml",content);
+                    foreach(var part in zip.Entries) {
+                        cancel.ThrowIfCancellationRequested();
+                        if(part.FullName=="mimetype" || part.FullName=="content.xml") continue;
+                        using(var input=part.Open())
+                        using(var buffer=new MemoryStream()) {
+                            input.CopyTo(buffer);
+                            package.Add(part.FullName,buffer.ToArray());
+                        }
+                    }
+                    package.Finish();
+                }
+                cancel.ThrowIfCancellationRequested();
+                File.Move(tmp,target);
+            } finally { if(File.Exists(tmp)) File.Delete(tmp); }
+        }
+        return target;
+    }
     public static int Export(Stream stream,Entry entry,string title,int year,Func<string,byte[]> download,Action<string> warning) {
         var package=new Package(stream);
         package.Add("mimetype",Mime);
@@ -142,7 +215,7 @@ internal static class Odt {
                 "<draw:image xlink:href='"+path+"' xlink:type='simple' xlink:show='embed' xlink:actuate='onLoad'/></draw:frame></text:p>");
         }
         xml.Append("<text:p text:style-name='Source'>Maschinell aus dem Polnischen übersetzt · <text:a xlink:type='simple' xlink:href='"+Escape(entry.Url)+"'>Original auf korsar.pl</text:a></text:p>");
-        package.Add("content.xml",xml+"</office:text></office:body></office:document-content>");
+        package.Add("content.xml",PhotosLast(xml+"</office:text></office:body></office:document-content>"));
         package.Add("META-INF/manifest.xml",manifest+"</manifest:manifest>");
         package.Finish();
         return count;
