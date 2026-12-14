@@ -53,6 +53,8 @@ internal static class Tests {
                 bool editing=job.parts[1].draft!=null;
                 bool retry=input.Contains("Im letzten Entwurf");
                 if(editing && (!input.Contains("Schlussredakteur") || !input.Contains("bolid"))) return 8;
+                if(editing && (!input.Contains("Steuerleutebesprechung") || !input.Contains("Luvfass") ||
+                    !input.Contains("Selbstironie") || !input.Contains("Erzählperspektive"))) return 11;
                 if(editing && job.parts[1].draft!=(retry?"Korsar-Rennmaschinen":Rough)) return 10;
                 if(!editing && !input.Contains("Übersetze den gesamten")) return 9;
                 var result=new ChatGPT.Reply { parts=job.parts.Select(x=>new ChatGPT.Part {
