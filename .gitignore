@@ -1,0 +1,12 @@
+/dist/
+/build/
+/work/
+/outputs/
+*.odt
+*.tmp
+*.exe
+*.dll
+*.pdb
+*.zip
+.vs/
+.env

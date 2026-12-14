@@ -1,0 +1,21 @@
+param([switch]$Live)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$null = New-Item -ItemType Directory -Force -Path 'dist','build'
+$sources = (Get-ChildItem -LiteralPath 'src' -Filter '*.cs').FullName
+$options = @('/nologo','/optimize+','/codepage:65001','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll')
+& $compiler @options /target:winexe /out:dist\Korsar-Regattaberichte.exe @sources
+if ($LASTEXITCODE) { throw 'Build fehlgeschlagen' }
+& $compiler @options /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Xml.Linq.dll /target:exe /main:Korsar.Tests /out:build\Tests.exe @sources tests\Tests.cs
+if ($LASTEXITCODE) { throw 'Test-Build fehlgeschlagen' }
+Push-Location build
+try {
+    & .\Tests.exe
+    if ($LASTEXITCODE) { throw 'Tests fehlgeschlagen' }
+    if ($Live) {
+        & .\Tests.exe --live
+        if ($LASTEXITCODE) { throw 'Online-Test fehlgeschlagen' }
+    }
+} finally { Pop-Location }
+Get-FileHash -Algorithm SHA256 dist\Korsar-Regattaberichte.exe

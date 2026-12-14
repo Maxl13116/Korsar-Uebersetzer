@@ -1,0 +1,33 @@
+name: Windows-EXE
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: EXE erstellen und lokal testen
+        shell: pwsh
+        run: ./build.ps1
+      - name: Windows-EXE bereitstellen
+        uses: actions/upload-artifact@v7
+        with:
+          name: Korsar-Regattaberichte-Windows
+          path: dist/Korsar-Regattaberichte.exe
+          if-no-files-found: error
+      - name: Online-Stichprobe mit korsar.pl und Bilddownload
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          Set-Location build
+          ./Tests.exe --live
+          if ($LASTEXITCODE) { throw 'Online-Stichprobe fehlgeschlagen. Siehe Protokoll.' }

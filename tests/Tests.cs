@@ -1,0 +1,138 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Drawing;
+using System.Text;
+using System.Net;
+using System.Linq;
+using System.Threading;
+using System.Xml.Linq;
+using System.Collections.Generic;
+using System.Windows.Forms;
+namespace Korsar {
+internal static class Tests {
+    static int checks;
+    static void Check(bool success,string label) {
+        if(!success) throw new Exception(label);
+        Console.WriteLine("OK  "+label); checks++;
+    }
+    static void Inspect(string file,int images) {
+        using(var z=ZipFile.OpenRead(file)) {
+            Check(z.Entries[0].FullName=="mimetype" && z.Entries[0].Length==z.Entries[0].CompressedLength,"MIME");
+            foreach(var entry in z.Entries.Where(x=>x.FullName.EndsWith(".xml")))
+                using(var input=entry.Open()) XDocument.Load(input);
+            using(var input=z.GetEntry("content.xml").Open()) {
+                var xml=XDocument.Load(input);
+                var refs=xml.Descendants().Where(x=>x.Name.LocalName=="image").Select(x=>x.Attributes().First(a=>a.Name.LocalName=="href").Value).ToArray();
+                Check(refs.Length==images && refs.All(path=>path.StartsWith("Pictures/") && z.GetEntry(path)!=null),"Inline-Bilder");
+                foreach(var path in refs) using(var stream=z.GetEntry(path).Open()) using(var photo=Image.FromStream(stream)) Check(photo.Width>0,"JPEG lesbar");
+            }
+        }
+    }
+    [STAThread] public static int Main(string[] args) {
+        try {
+            ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+            if(args.FirstOrDefault()=="login") { Console.Error.WriteLine("Logged in using ChatGPT"); return 0; }
+            if(args.FirstOrDefault()=="exec") {
+                if(!args.Contains("read-only") || !args.Contains("forced_login_method=chatgpt") || !args.Contains("features.shell_tool=false") || !File.Exists("schema.json")) return 5;
+                string input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8).ReadToEnd();
+                var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                json.DeserializeObject(File.ReadAllText("schema.json"));
+                var job=json.Deserialize<ChatGPT.Reply>(input.Substring(input.IndexOf('\n')+1));
+                if(job.parts.Length!=2 || !job.parts[1].text.Contains("jeziorze")) return 7;
+                job.parts[1].text="Die Regatta fand auf dem See statt.";
+                File.WriteAllText("result.json",json.Serialize(job));
+                return 0;
+            }
+            if(args.Contains("--live")) {
+                var online=new Online(CancellationToken.None,Console.WriteLine);
+                var entries=online.Discover(2026,Console.WriteLine);
+                Check(entries.Count>=10 && entries.Any(x=>x.Title.Contains("Niemiec")),"Saison 2026 mit IDM");
+                var first=entries.First(x=>x.Url.Contains("puchar-jesieni-charzykowy"));
+                Check(first.Blocks.Count(b=>b.Kind=="img")>=2,"Fotos aus Charzykowy");
+                first.Blocks=first.Blocks.Where(b=>b.Kind!="img").Take(1).Concat(first.Blocks.Where(b=>b.Kind=="img").Take(1)).ToList();
+                string de=first.Title;
+                using(var f=File.Create("live.odt")) Odt.Export(f,first,de,2026,online.Picture,Console.WriteLine);
+                Inspect("live.odt",1);
+                return 0;
+            }
+            var entriesByUrl=new Dictionary<string,Entry>();
+            var pages=new Queue<string>();
+            Archive.ReadPage("<h5>Test 2026r.</h5><p>Text</p><a href='/test/'>Zobacz więcej</a>",Archive.Index,entriesByUrl,pages);
+            Check(entriesByUrl.Count==1,"Übersicht");
+            Archive.ReadPage("<h2><a href='/test/'>Test 2026r.</a></h2><h2><a href='/idm/'>IDM</a></h2><a href='/category/sprawozdanie/page/2/'>2</a>",Archive.Category,entriesByUrl,pages);
+            Check(entriesByUrl.Count==2 && pages.Count==1,"Folgeseiten und Dubletten");
+            Check(Archive.YearOf("12–14 września 2025r.")==2025 && Archive.YearOf("POL 12026")==0,"Jahresgrenzen");
+            Check(Archive.Link("https://korsar.pl.example.org/img.jpg")=="","Domainprüfung");
+            var item=entriesByUrl["https://korsar.pl/idm"];
+            Archive.ReadArticle(item,@"<meta property='article:published_time' content='2027-01-02'><meta property='og:image' content='/a.jpg'>
+                <article><div class='entry-content'><p>W dniach 16–19 czerwca 2026 roku &amp; test <b>POL 46</b>.</p>
+                <figure><a href='/a.jpg'><img src='/a-150x150.jpg'></a><figcaption>Bild 1</figcaption></figure>
+                <h3>Tag zwei</h3><ul><li>Rennen</li></ul><p>Ende<br>Gruß</p><img src='/b.jpg' srcset='/c.jpg 100w, /d.jpg 1200w'></div></article><h5>Kontakt</h5><img src='/logo.png'>");
+            Check(item.Year==2026 && item.Blocks[0].Text.Contains("& test POL 46"),"Veranstaltungsdatum und Text");
+            Check(item.Blocks.Count(b=>b.Kind=="img")==2 && item.Blocks.Last().Text.EndsWith("/d.jpg"),"Galerie und Titelbild");
+            Check(item.Blocks.Any(b=>b.Kind=="li") && !item.Blocks.Any(b=>b.Text.Contains("Kontakt")),"Liste ohne Fußzeile");
+            var fallback=new Entry {Title="Mechelinki",Url=Archive.Index};
+            Archive.ReadArticle(fallback,"<img src='/wp-content/uploads/cover.jpg'><a href='/category/sprawozdanie/'>Sprawozdanie</a> 5 czerwca 2025 30 Views <p>Tekst bez daty i bez nagłówka.</p><h5>Kontakt</h5>");
+            Check(fallback.Year==2025 && fallback.Blocks.Count==2,"Theme ohne entry-content");
+            Check(String.Concat(Online.Split(new string('ą',3210),1150)).Length==3210,"Lange Absätze");
+            Check(Program.FileName(".","A/B:?","https://korsar.pl/test/")!=Program.FileName(".","A/B:?","https://korsar.pl/test2/"),"Gleiche Titel");
+            byte[] data;
+            using(var bitmap=new Bitmap(250,120))
+            using(var output=new MemoryStream()) {
+                bitmap.Save(output,System.Drawing.Imaging.ImageFormat.Png);
+                data=output.ToArray();
+            }
+            using(var stream=File.Create("probe.odt"))
+                Odt.Export(stream,item,"Segeln & Wind <Test>",2026,url=>data,s=>{throw new Exception(s);});
+            Inspect("probe.odt",2);
+            string dir=Directory.CreateDirectory("Demo-"+Guid.NewGuid().ToString("N")).FullName;
+            var chat=new ChatGPT(System.Reflection.Assembly.GetExecutingAssembly().Location,CancellationToken.None);
+            Check(chat.LoggedIn(),"Testanmeldung über CLI");
+            Func<string,string,byte[]> fixture=(url,payload)=>{
+                string result;
+                if(url==Archive.Index) result="<h5>Test 2026</h5><a href='/test/'>Zobacz więcej</a>";
+                else if(url==Archive.Category) result="<h2><a href='/skip/'>Regaty 2025</a></h2>";
+                else if(url=="https://korsar.pl/test/") result="<link rel='alternate' href='/wp-json/wp/v2/posts/37'>";
+                else if(url.Contains("posts/37?")) result=@"{""date"":""2026-05-01"",""content"":{""rendered"":""<p>Regaty odbyły się na jeziorze.</p><img src='/test.jpg'>""}}";
+                else if(url=="https://korsar.pl/test.jpg") return data;
+                else throw new Exception("URL "+url);
+                return Encoding.UTF8.GetBytes(result);
+            };
+            {
+                var target=Path.Combine(dir,"ChatGPT");
+                var summary=Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture);
+                Check(summary.StartsWith("1 gespeichert") && summary.EndsWith("0 Hinweise"),"Jahreslauf mit simuliertem Dienst");
+                var resultFile=Directory.GetFiles(target,"*.odt").Single();
+                Inspect(resultFile,1);
+                using(var z=ZipFile.OpenRead(resultFile))
+                using(var input=z.GetEntry("content.xml").Open()) Check(XDocument.Load(input).Root.Value.Contains("auf dem See"),"Übersetzung im ODT");
+                Check(Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture).Contains("1 vorhanden"),"Fortsetzen");
+            }
+            var source=new List<ChatGPT.Part>{new ChatGPT.Part{id=1,text="Tekst"}};
+            foreach(string bad in new[]{@"{""parts"":[]}",@"{""parts"":[{""id"":2,""text"":""Test""}]}",@"{""parts"":[{""id"":1,""text"":"" ""}]}"}) {
+                bool rejected=false;
+                try { ChatGPT.Validate(bad,source); } catch(FormatException) { rejected=true; }
+                Check(rejected,"Fehlerhafte ChatGPT-Antwort abgewiesen");
+            }
+            int warnings=0;
+            using(var stream=new MemoryStream()) Check(Odt.Export(stream,item,"Test",2026,url=>{throw new IOException();},s=>warnings++)==0 && warnings==2,"Fehlende Bilder");
+            Application.EnableVisualStyles();
+            using(var form=new MainForm()) {
+                form.ShowInTaskbar=false;
+                form.StartPosition=FormStartPosition.Manual;
+                form.Location=new Point(-16000,-16000);
+                form.Show();
+                form.Refresh();
+                using(var view=new Bitmap(form.Width,form.Height)) {
+                    form.DrawToBitmap(view,new Rectangle(0,0,form.Width,form.Height));
+                    view.Save("fenster.png",System.Drawing.Imaging.ImageFormat.Png);
+                }
+                Check(form.Controls.OfType<Button>().Count()==4,"Fenster");
+            }
+            Console.WriteLine(checks+" Prüfungen erfolgreich.");
+            return 0;
+        } catch(Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+}
+}
