@@ -3,11 +3,14 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $null = New-Item -ItemType Directory -Force -Path 'dist','build'
+$number = if ($env:GITHUB_RUN_NUMBER) { [int]$env:GITHUB_RUN_NUMBER } else { 0 }
+$version = "1.0.$number.0"
+"[assembly: System.Reflection.AssemblyVersion(`"$version`")]" | Set-Content -Encoding ascii -LiteralPath 'build\Version.cs'
 $sources = (Get-ChildItem -LiteralPath 'src' -Filter '*.cs').FullName
-$options = @('/nologo','/optimize+','/codepage:65001','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/r:System.Xml.Linq.dll')
-& $compiler @options /target:winexe /out:dist\Korsar-Regattaberichte.exe @sources
+$options = @('/r:System.Security.dll','/nologo','/optimize+','/codepage:65001','/platform:x64','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/r:System.Xml.Linq.dll')
+& $compiler @options /target:winexe /out:dist\Korsar-Regattaberichte.exe build\Version.cs @sources
 if ($LASTEXITCODE) { throw 'Build fehlgeschlagen' }
-& $compiler @options /target:exe /main:Korsar.Tests /out:build\Tests.exe @sources tests\Tests.cs
+& $compiler @options /target:exe /main:Korsar.Tests /out:build\Tests.exe build\Version.cs @sources tests\Tests.cs
 if ($LASTEXITCODE) { throw 'Test-Build fehlgeschlagen' }
 Push-Location build
 try {

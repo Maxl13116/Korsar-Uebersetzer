@@ -2,9 +2,19 @@
 
 Windows-Programm für die [Regattaberichte der polnischen Korsar-Flotte](https://korsar.pl/sprawozdania-z-regat/). Es übersetzt polnische Beiträge ins Deutsche und speichert für jeden Beitrag eine bearbeitbare ODT-Datei mit eingebetteten Fotos.
 
+## Download und Updates
+
+Die [neueste Windows-EXE](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte.exe) steht im privaten Repository. Für den Download bei GitHub anmelden. Das Programm läuft als einzelne EXE in einem beschreibbaren Ordner. Alternativ lässt sich die ZIP aus einem erfolgreichen Actions-Lauf entpacken.
+
+Oben rechts zeigt **Updates prüfen** die installierte Version. Über **Neueste Version auf GitHub** gelangst du mit der normalen Browser-Anmeldung zur Downloadseite. Dafür brauchst du kein zusätzliches Token.
+
+Optional kann die App die Version selbst vergleichen, herunterladen und nach Bestätigung installieren. Dafür einmal ein [Fine-grained GitHub-Token](https://github.com/settings/personal-access-tokens/new?name=Korsar-Updates&contents=read) anlegen. Unter **Only select repositories** ausschließlich **Korsar-Uebersetzer** wählen, bei **Contents** reicht **Read-only**. Das Token nur im Updatefenster eingeben. Auf Wunsch speichert Windows es verschlüsselt für das aktuelle Benutzerkonto. **Token entfernen** löscht die lokale Kopie. Die ChatGPT-Anmeldung bleibt davon unabhängig.
+
+Vor einem Austausch prüft die App die SHA-256-Prüfsumme und Versionsnummer. Die bisherige EXE bleibt als Sicherung mit Endung .bak im Programmordner. Während ein Bericht erstellt wird, ist der Updatebutton gesperrt.
+
 ## Einmal verbinden
 
-1. ZIP entpacken und **Korsar-Regattaberichte.exe** starten. Windows x64, .NET Framework 4.8 und Internetzugang sind erforderlich.
+1. **Korsar-Regattaberichte.exe** starten. Windows x64, .NET Framework 4.8 und Internetzugang sind erforderlich.
 2. **ChatGPT verbinden** anklicken. Die EXE sucht eine bereits vorhandene Codex CLI. Falls sie fehlt, bietet das Programm die Installation des offiziellen Pakets `@openai/codex` über Node.js und npm unter `%LOCALAPPDATA%\Korsar-Regattaberichte\CLI` an. Die Installation beginnt erst nach deiner Bestätigung.
 3. Bei Bedarf im Browser mit dem eigenen ChatGPT-Konto anmelden. Das Fenster der ChatGPT-Desktop-App kann geschlossen bleiben. Bei erfolgreicher Verbindung erscheint im Programm »Mit ChatGPT angemeldet«.
 
@@ -12,15 +22,15 @@ Falls Node.js oder npm fehlen, kannst du die [offizielle Codex CLI](https://deve
 
 ## Berichte erstellen
 
-1. Jahr und Speicherort wählen. Standardmäßig wird unter »Dokumente → Korsar-Berichte ChatGPT« ein Jahresordner mit dem Unterordner **Redigiert** angelegt. Dort landen die neuen Fassungen. Die bisherigen ODTs im Jahresordner bleiben erhalten.
+1. Jahr und Speicherort wählen. Standardmäßig wird unter »Dokumente → Korsar-Berichte ChatGPT« ein Jahresordner mit dem Unterordner **Fertige Berichte** angelegt. Dort landen die neuen Fassungen. Vorhandene Übersetzungen aus **Redigiert** werden anhand der Artikelkennung übernommen, neu angeordnet und unter dem deutschen Titel gespeichert. Die bisherigen ODTs bleiben erhalten.
 2. **Jahr übersetzen und speichern** anklicken. Nach dem Lauf führt **Berichte öffnen** zu den ODTs und zum Protokoll.
 3. Namen, Segelnummern, Ergebnisse, Datumsangaben und Fachbegriffe redaktionell prüfen. Das Original ist in jedem Dokument verlinkt.
 
 ## Fotos unter dem Bericht
 
-Zuerst steht der vollständige Bericht einschließlich Autor und Ergebnissen, sofern vorhanden. Darunter folgen die Fotos in ihrer ursprünglichen Reihenfolge mit den erkannten Bildunterschriften. Zum Schluss steht der Link zum Original.
+Zuerst steht der vollständige Bericht einschließlich Autor und Ergebnissen, sofern vorhanden. Der Quellenlink schließt den Text ab. Darunter folgen die Fotos in ihrer ursprünglichen Reihenfolge mit den erkannten Bildunterschriften.
 
-Für ältere, unveränderte Exporte die Schaltfläche **Vorhandene ODTs wählen und Bilder ans Ende verschieben** verwenden. Mehrere ODTs können gemeinsam ausgewählt werden. Im Unterordner **Bilder am Ende** entstehen Kopien. Die Originaldateien und bestehende Kopien bleiben erhalten. Dieser Vorgang läuft lokal ohne ChatGPT und ohne erneuten Download.
+Für ältere, unveränderte Exporte die Schaltfläche **Vorhandene ODTs · deutsche Dateinamen und Bilder ans Ende** verwenden. Mehrere ODTs können gemeinsam ausgewählt werden. Im Unterordner **Bilder am Ende** entstehen Kopien. Die Originaldateien und bestehende Kopien bleiben erhalten. Dieser Vorgang läuft lokal ohne ChatGPT und ohne erneuten Download.
 
 ## Übersetzung und Konto
 
@@ -32,7 +42,7 @@ Jeder Textabschnitt durchläuft zwei Schritte. Zuerst übersetzt Codex mit dem F
 
 Die Übersicht und die paginierte Kategorie »Sprawozdanie« werden zusammengeführt. Auch Auslandsregatten im polnischen Archiv zählen. Vorrang hat das Jahr im Titel. Bei fehlender Jahreszahl dienen ein Datum am Textanfang, das Veröffentlichungsjahr und weitere Jahresangaben als Anhaltspunkte. Unklare Artikel stehen im Protokoll. Die Zuordnung ohne Titeljahr ist eine Schätzung.
 
-Der Dateiname enthält den polnischen Archivtitel und eine kurze Kennung des Artikellinks. Bestehende Dateien mit demselben Namen werden übersprungen. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
+Der Dateiname enthält den redigierten deutschen Titel und eine kurze Kennung des Artikellinks. Bestehende Dateien mit demselben Namen werden übersprungen. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
 
 ## Entwicklung
 

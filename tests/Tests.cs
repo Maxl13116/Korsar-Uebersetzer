@@ -34,8 +34,8 @@ internal static class Tests {
                 var xml=XDocument.Load(input);
                 var paras=xml.Descendants().Single(e=>e.Name.LocalName=="text").Elements().ToArray();
                 var styles=paras.Select(p=>p.Attributes().Single(a=>a.Name.LocalName=="style-name").Value).ToArray();
-                Check(styles.Last()=="Source" && styles.SkipWhile(t=>t!="Photo" && t!="PhotoCaption" && t!="caption")
-                    .All(t=>t=="Photo" || t=="PhotoCaption" || t=="caption" || t=="Source"),"Vollständiger Bericht vor allen Fotos");
+                Check(styles.Contains("Source") && styles.SkipWhile(t=>t!="Photo" && t!="PhotoCaption" && t!="caption")
+                    .All(t=>t=="Photo" || t=="PhotoCaption" || t=="caption"),"Vollständiger Bericht vor allen Fotos");
                 var refs=xml.Descendants().Where(x=>x.Name.LocalName=="image").Select(x=>x.Attributes().First(a=>a.Name.LocalName=="href").Value).ToArray();
                 Check(refs.Length==images && refs.All(path=>path.StartsWith("Pictures/") && z.GetEntry(path)!=null),"Inline-Bilder");
                 foreach(var path in refs) using(var stream=z.GetEntry(path).Open()) using(var photo=Image.FromStream(stream)) Check(photo.Width>0,"JPEG lesbar");
@@ -65,6 +65,14 @@ internal static class Tests {
                     id=x.id, text=x.id==1?"Regatta 2026":retry?Edited:editing?"Korsar-Rennmaschinen":Rough
                 }).ToArray() };
                 File.WriteAllText("result.json",json.Serialize(result));
+                return 0;
+            }
+            if(args.Contains("--verify-release")) {
+                string key=Environment.GetEnvironmentVariable("GH_TOKEN");
+                var release=Updater.Latest(key,CancellationToken.None);
+                Check(release.Version==Updater.Current,"Version auf GitHub");
+                var downloaded=Updater.Download(release,key,CancellationToken.None);
+                Check(downloaded.Length>10000,"Release und SHA-256 auf GitHub");
                 return 0;
             }
             if(args.Contains("--live")) {
@@ -119,11 +127,11 @@ internal static class Tests {
                     }
                     var doc=XDocument.Load(stream);
                     var ps=doc.Descendants().Single(n=>n.Name.LocalName=="text").Elements().ToList();
-                    Check(ps[ps.Count-5].Value=="Gruß" && ps[ps.Count-3].Value=="Bild 1" &&
-                        ps[ps.Count-4].Descendants().Any(n=>n.Name.LocalName=="image") &&
-                        ps[ps.Count-2].Descendants().Any(n=>n.Name.LocalName=="image"),"Bildunterschrift folgt auf das erste Foto");
-                    var first=ps[ps.Count-4];
-                    var cap=ps[ps.Count-3];
+                    Check(ps[ps.Count-5].Value=="Gruß" && ps[ps.Count-2].Value=="Bild 1" &&
+                        ps[ps.Count-3].Descendants().Any(n=>n.Name.LocalName=="image") &&
+                        ps[ps.Count-1].Descendants().Any(n=>n.Name.LocalName=="image"),"Bildunterschrift folgt auf das erste Foto");
+                    var first=ps[ps.Count-3];
+                    var cap=ps[ps.Count-2];
                     first.Attributes().Single(a=>a.Name.LocalName=="style-name").Value="Photo";
                     doc.Descendants().Single(n=>n.Name.LocalName=="style" && n.Attributes().Any(a=>a.Value=="PhotoCaption")).Remove();
                     first.Remove(); cap.Remove();
@@ -166,6 +174,7 @@ internal static class Tests {
                 Check(summary.StartsWith("1 gespeichert") && summary.EndsWith("0 Hinweise"),"Jahreslauf mit simuliertem Dienst");
                 var resultFile=Directory.GetFiles(target,"*.odt").Single();
                 Inspect(resultFile,1);
+                Check(Path.GetFileName(resultFile).StartsWith("Regatta 2026 ["),"Deutscher Titel als Dateiname");
                 using(var z=ZipFile.OpenRead(resultFile))
                 using(var input=z.GetEntry("content.xml").Open()) {
                     var prose=XDocument.Load(input).Root.Value;
@@ -173,6 +182,12 @@ internal static class Tests {
                     Check(!prose.Contains("/Freitag/") && !prose.Contains(Rough),"Keine Rohfassung im ODT");
                 }
                 Check(Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture).Contains("1 vorhanden"),"Fortsetzen");
+                var legacy=Directory.CreateDirectory(Path.Combine(dir,"Redigiert")).FullName;
+                var oldName=Program.FileName(legacy,"Regaty 2026","https://korsar.pl/test/");
+                File.Copy(resultFile,oldName);
+                var fresh=Path.Combine(dir,"Fertige Berichte");
+                Program.Run(2026,fresh,null,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture);
+                Check(File.Exists(oldName) && File.Exists(Path.Combine(fresh,Path.GetFileName(resultFile))),"Deutsche Kopie vorhandener Übersetzung ohne ChatGPT");
             }
             Check(ChatGPT.NeedsEdit(Rough) && ChatGPT.NeedsEdit("Korsar-Rennmaschinen") &&
                   ChatGPT.NeedsEdit("die Rennmaschine") && !ChatGPT.NeedsEdit(Edited) &&
@@ -185,6 +200,22 @@ internal static class Tests {
             }
             int warnings=0;
             using(var stream=new MemoryStream()) Check(Odt.Export(stream,item,"Test",2026,url=>{throw new IOException();},s=>warnings++)==0 && warnings==2,"Fehlende Bilder");
+            var digest="sha256:"+new string('a',64);
+            var rel=Updater.Parse(@"{""tag_name"":""v1.0.100"",""assets"":[{""id"":42,""name"":""Korsar-Regattaberichte.exe"",""digest"":"""+digest+@"""}]}");
+            Check(rel.Version>new Version(1,0,99,0) && rel.Binary.id==42,"Numerischer Versionsvergleich");
+            bool failed=false;
+            try { Updater.Verify(data,digest); } catch(InvalidDataException) { failed=true; }
+            Check(failed,"Falsche Prüfsumme abgelehnt");
+            Check(Updater.VersionText=="v1.0."+(Environment.GetEnvironmentVariable("GITHUB_RUN_NUMBER")??"0"),"Build-Nummer");
+            string app=Path.Combine(samples,"App.exe"), replacement=Path.Combine(samples,"Neu.tmp");
+            File.WriteAllText(app,"vorher");
+            File.WriteAllText(replacement,"nachher");
+            try { Updater.Swap(app,replacement,file=>{ throw new IOException("Startfehler"); }); }
+            catch(IOException) {}
+            Check(File.ReadAllText(app)=="vorher" && File.Exists(replacement),"Alte Version bei Startfehler wiederhergestellt");
+            bool started=false;
+            Updater.Swap(app,replacement,file=>started=File.ReadAllText(file)=="nachher");
+            Check(started && Directory.GetFiles(samples,"*.bak").Length==1,"Version ersetzt und Sicherung vorhanden");
             Application.EnableVisualStyles();
             using(var form=new MainForm()) {
                 form.ShowInTaskbar=false;
@@ -197,6 +228,7 @@ internal static class Tests {
                     view.Save("fenster.png",System.Drawing.Imaging.ImageFormat.Png);
                 }
                 Check(form.Controls.OfType<Button>().Count()==5,"Fenster");
+                Check(form.Controls.OfType<Panel>().SelectMany(box=>box.Controls.OfType<Button>()).Any(b=>b.Text=="Updates prüfen"),"Update-Schaltfläche");
             }
             Console.WriteLine(checks+" Prüfungen erfolgreich.");
             return 0;

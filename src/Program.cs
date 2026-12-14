@@ -26,10 +26,16 @@ internal static class Program {
         if(room<15) throw new IOException("Bitte einen kürzeren Zielpfad wählen.");
         clean=clean.Substring(0,Math.Min(room,clean.Length)).TrimEnd(' ','.');
         if(char.IsHighSurrogate(clean.Last())) clean=clean.Substring(0,clean.Length-1);
-        using(var sha=System.Security.Cryptography.SHA256.Create()) {
-            string tag=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(url.TrimEnd('/'))),0,4).Replace("-","");
-            return Path.Combine(dir,clean+" ["+tag+"].odt");
-        }
+        return Path.Combine(dir,clean+Suffix(url));
+    }
+    static string Suffix(string url) {
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            return " ["+BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(url.TrimEnd('/'))),0,4).Replace("-","")+"].odt";
+    }
+    static string Existing(string folder,string url) {
+        string suffix=Suffix(url);
+        return Directory.Exists(folder) ? Directory.EnumerateFiles(folder,"*.odt")
+            .FirstOrDefault(f=>!Path.GetFileName(f).StartsWith("~") && f.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)) : null;
     }
     public static string Run(int year,string dir,ChatGPT chat,CancellationToken stop,Action<string> message,Action<int,string> progress,Func<string,string,byte[]> transport=null) {
         Directory.CreateDirectory(dir);
@@ -46,14 +52,20 @@ internal static class Program {
                 log(total+" Berichte für "+year+" gefunden.");
                 foreach(var entry in entries) {
                     stop.ThrowIfCancellationRequested();
-                    string path=FileName(dir,entry.Title,entry.Url);
+                    string path=Existing(dir,entry.Url);
                     string prefix=(i+1)+" von "+total+" · ";
                     var tmp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
                     try {
-                        if(File.Exists(path)) { skipped++; log("Vorhanden · "+entry.Title); continue; }
+                        if(path!=null) { skipped++; log("Vorhanden · "+Path.GetFileName(path)); continue; }
+                        var old=Existing(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dir)),"Redigiert"),entry.Url);
+                        if(old!=null) {
+                            string copy=Odt.CopyWithPhotosLast(old,stop,dir,entry.Url);
+                            log("Ohne Neuübersetzung übernommen · "+Path.GetFileName(copy)); saved++; continue;
+                        }
                         log(prefix+entry.Title);
                         string translated=chat.Translate(entry,(n,max,stage)=>progress(
                             (int)((i+0.8*n/max)*100/total),prefix+stage+" …"));
+                        path=FileName(dir,translated,entry.Url);
                         if(ChatGPT.NeedsEdit(translated) || entry.Blocks.Any(b=>b.Kind!="img" && ChatGPT.NeedsEdit(b.Text)))
                             warn("Wortwahl oder Wochentag bitte prüfen · "+entry.Title);
                         int expected=entry.Blocks.Count(b=>b.Kind=="img"),current=0,count;
@@ -89,7 +101,7 @@ internal static class Program {
 internal sealed class MainForm : Form {
     readonly NumericUpDown year=new NumericUpDown();
     readonly TextBox folder=new TextBox(), history=new TextBox();
-    readonly Button connect=new Button(), layout=new Button();
+    readonly Button update=new Button(),connect=new Button(), layout=new Button();
     readonly Label account=new Label();
     readonly Button browse=new Button(), run=new Button(), open=new Button();
     readonly ProgressBar bar=new ProgressBar();
@@ -126,8 +138,14 @@ internal sealed class MainForm : Form {
                 g.FillPolygon(sea,new[]{new Point(26,70),new Point(90,70),new Point(78,79),new Point(35,79)});
             }
         };
-        banner.Controls.Add(new Label {Text="Korsar  /  Regattaberichte",Location=new Point(110,16),Size=new Size(600,43),ForeColor=Color.White,Font=new Font("Segoe UI",20,FontStyle.Bold)});
-        banner.Controls.Add(new Label {Text="korsar.pl     •     Polnisch → Deutsch     •     Ein ODT pro Bericht",Location=new Point(113,60),Size=new Size(600,28),ForeColor=Color.FromArgb(185,221,233)});
+        banner.Controls.Add(new Label {Text="Korsar  /  Regattaberichte",Location=new Point(110,16),Size=new Size(408,43),ForeColor=Color.White,Font=new Font("Segoe UI",20,FontStyle.Bold)});
+        banner.Controls.Add(new Label {Text="korsar.pl     •     Polnisch → Deutsch     •     Ein ODT pro Bericht",Location=new Point(113,60),Size=new Size(400,28),ForeColor=Color.FromArgb(185,221,233)});
+        update.Text="Updates prüfen";
+        update.SetBounds(536,18,169,38);
+        ButtonStyle(update,teal,Color.White);
+        banner.Controls.Add(update);
+        banner.Controls.Add(new Label {Text=Updater.VersionText,Location=new Point(536,61),Size=new Size(169,26),TextAlign=ContentAlignment.TopCenter,ForeColor=Color.FromArgb(185,221,233)});
+        update.Click+=(s,e)=>Updater.Show(this);
         Caption("Jahr",28,120,110); Caption("Übersetzung über ChatGPT",162,120,278);
         year.Minimum=1900; year.Maximum=2100; year.Value=DateTime.Today.Year;
         Place(year,28,148,105,32);
@@ -139,12 +157,12 @@ internal sealed class MainForm : Form {
         Place(folder,28,220,554,32,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Korsar-Berichte ChatGPT"));
         Place(browse,593,218,112,30,"Wählen …");
         ButtonStyle(browse,Color.FromArgb(221,232,240),navy);
-        Place(new Label{ForeColor=Color.FromArgb(64,91,112)},28,255,679,27,"Übersetzung und Redaktion nutzen dein Codex-Kontingent. Ausgabe im Unterordner „Redigiert“.");
+        Place(new Label{ForeColor=Color.FromArgb(64,91,112)},28,255,679,27,"Übersetzung und Redaktion nutzen dein Codex-Kontingent. Ausgabe unter „Fertige Berichte“.");
         Place(run,28,291,404,45,"Jahr übersetzen und speichern");
         ButtonStyle(run,teal,Color.White);
         Place(open,446,291,259,45,"Berichte öffnen");
         ButtonStyle(open,Color.FromArgb(221,232,240),navy);
-        Place(layout,28,348,677,35,"Vorhandene ODTs wählen und Bilder ans Ende verschieben");
+        Place(layout,28,348,677,35,"Vorhandene ODTs · deutsche Dateinamen und Bilder ans Ende");
         ButtonStyle(layout,Color.FromArgb(221,232,240),navy);
         layout.Click+=RunClicked;
         Place(state,28,399,677,27,"Bereit");
@@ -173,7 +191,7 @@ internal sealed class MainForm : Form {
     string Target() {
         if(String.IsNullOrWhiteSpace(folder.Text) || !Path.IsPathRooted(folder.Text.Trim()))
             throw new IOException("Bitte einen vollständigen Zielpfad auswählen.");
-        return Path.Combine(Path.GetFullPath(folder.Text.Trim()),year.Value.ToString(),"Redigiert");
+        return Path.Combine(Path.GetFullPath(folder.Text.Trim()),year.Value.ToString(),"Fertige Berichte");
     }
     async void RunClicked(object sender,EventArgs args) {
         if(source!=null) { source.Cancel(); run.Enabled=false; state.Text="Breche ab …"; return; }
@@ -192,7 +210,7 @@ internal sealed class MainForm : Form {
             history.Clear(); bar.Value=0;
             state.Text="Lese das Archiv von korsar.pl …";
             source=new CancellationTokenSource();
-            year.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=false;
+            year.Enabled=update.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=false;
             run.Text="Abbrechen";
             var token=source.Token;
             Action<string> log=s=>BeginInvoke(new Action(()=>history.AppendText(s+Environment.NewLine)));
@@ -238,7 +256,7 @@ internal sealed class MainForm : Form {
         finally {
             if(source!=null) source.Dispose();
             source=null; run.Text="Jahr übersetzen und speichern";
-            run.Enabled=year.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=true;
+            run.Enabled=year.Enabled=update.Enabled=connect.Enabled=layout.Enabled=folder.Enabled=browse.Enabled=true;
         }
     }
 }

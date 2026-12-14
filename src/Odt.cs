@@ -106,7 +106,7 @@ internal static class Odt {
         }
     }
     // Use the same paragraph layout for new reports and unedited exports from earlier builds.
-    static string PhotosLast(string content) {
+    static string PhotosLast(string content,out string title,out string url) {
         XNamespace office="urn:oasis:names:tc:opendocument:xmlns:office:1.0";
         XNamespace text="urn:oasis:names:tc:opendocument:xmlns:text:1.0";
         XNamespace style="urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -121,6 +121,9 @@ internal static class Odt {
         var source=paragraphs.SingleOrDefault(p=>kind(p)=="Source");
         if(source==null || !paragraphs.Any(p=>kind(p)=="Top" && p.Value.StartsWith("KORSAR")))
             throw new InvalidDataException("Bitte eine unveränderte ODT aus dem Korsar-Übersetzer auswählen.");
+        title=paragraphs.Single(p=>kind(p)=="Title").Value.Trim();
+        url=source.Descendants(text+"a").Select(a=>(string)a.Attribute(XName.Get("href","http://www.w3.org/1999/xlink"))).FirstOrDefault();
+        if(title=="" || String.IsNullOrEmpty(url) || Archive.Link(url)=="") throw new InvalidDataException("Titel oder Quelle fehlt.");
         var photos=paragraphs.Where(p=>kind(p)=="Photo" || kind(p)=="PhotoCaption" || kind(p)=="caption").ToList();
         foreach(var p in photos) p.Remove();
         for(int i=0;i<photos.Count;i++) {
@@ -135,14 +138,13 @@ internal static class Odt {
                 }
                 photo.SetAttributeValue(text+"style-name","PhotoCaption");
             }
-            source.AddBeforeSelf(photo);
+            body.Add(photo);
         }
         return doc.ToString(SaveOptions.DisableFormatting);
     }
-    public static string CopyWithPhotosLast(string original,CancellationToken cancel) {
-        var dir=Path.Combine(Path.GetDirectoryName(original),"Bilder am Ende");
-        var target=Path.Combine(dir,Path.GetFileName(original));
-        if(File.Exists(target)) throw new IOException("Kopie bereits vorhanden.");
+    public static string CopyWithPhotosLast(string original,CancellationToken cancel,string destination=null,string expectedUrl=null) {
+        var dir=destination??Path.Combine(Path.GetDirectoryName(original),"Bilder am Ende");
+        string target;
         var tmp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
         using(var zip=ZipFile.OpenRead(original)) {
             var report=zip.GetEntry("content.xml");
@@ -150,8 +152,12 @@ internal static class Odt {
                 zip.Entries.Any(e=>e.Length>64000000 || e.FullName.Any(c=>c>127)) ||
                 zip.Entries.Sum(e=>e.Length)>1000000000)
                 throw new InvalidDataException("Kein unterstützter ODT-Export.");
-            string content;
-            using(var input=new StreamReader(report.Open(),Encoding.UTF8)) content=PhotosLast(input.ReadToEnd());
+            string content,title,url;
+            using(var input=new StreamReader(report.Open(),Encoding.UTF8)) content=PhotosLast(input.ReadToEnd(),out title,out url);
+            if(expectedUrl!=null && url.TrimEnd('/')!=expectedUrl.TrimEnd('/')) throw new InvalidDataException("Abweichende Berichtsquelle.");
+            target=Program.FileName(dir,title,url);
+            if(original.EndsWith(".unvollständig.odt",StringComparison.OrdinalIgnoreCase)) target=Path.ChangeExtension(target,"unvollständig.odt");
+            if(File.Exists(target)) throw new IOException("Kopie bereits vorhanden.");
             Directory.CreateDirectory(dir);
             try {
                 using(var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)) {
@@ -215,7 +221,8 @@ internal static class Odt {
                 "<draw:image xlink:href='"+path+"' xlink:type='simple' xlink:show='embed' xlink:actuate='onLoad'/></draw:frame></text:p>");
         }
         xml.Append("<text:p text:style-name='Source'>Maschinell aus dem Polnischen übersetzt · <text:a xlink:type='simple' xlink:href='"+Escape(entry.Url)+"'>Original auf korsar.pl</text:a></text:p>");
-        package.Add("content.xml",PhotosLast(xml+"</office:text></office:body></office:document-content>"));
+        string storedTitle,storedUrl;
+        package.Add("content.xml",PhotosLast(xml+"</office:text></office:body></office:document-content>",out storedTitle,out storedUrl));
         package.Add("META-INF/manifest.xml",manifest+"</manifest:manifest>");
         package.Finish();
         return count;
