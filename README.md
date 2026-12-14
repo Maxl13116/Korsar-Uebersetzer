@@ -12,15 +12,15 @@ Falls Node.js oder npm fehlen, kannst du die [offizielle Codex CLI](https://deve
 
 ## Berichte erstellen
 
-1. Jahr und Speicherort wählen. Standardmäßig wird unter »Dokumente → Korsar-Berichte ChatGPT« ein Jahresordner angelegt.
-2. **Jahr übersetzen und speichern** anklicken. Nach dem Lauf führt **Jahresordner öffnen** zu den ODTs und zum Protokoll.
+1. Jahr und Speicherort wählen. Standardmäßig wird unter »Dokumente → Korsar-Berichte ChatGPT« ein Jahresordner mit dem Unterordner **Redigiert** angelegt. Dort landen die neuen Fassungen. Die bisherigen ODTs im Jahresordner bleiben erhalten.
+2. **Jahr übersetzen und speichern** anklicken. Nach dem Lauf führt **Berichte öffnen** zu den ODTs und zum Protokoll.
 3. Namen, Segelnummern, Ergebnisse, Datumsangaben und Fachbegriffe redaktionell prüfen. Das Original ist in jedem Dokument verlinkt.
 
 ## Übersetzung und Konto
 
 Texte und Überschriften werden online über [Codex mit deinem ChatGPT-Konto](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) übersetzt. Ein separater API-Schlüssel ist nicht vorgesehen. Die Nutzung zählt zum Codex-Kontingent deines Kontos. Bei Erreichen des Limits später erneut starten. Die EXE liest keine Anmeldedateien oder Browser-Cookies. Codex verwaltet die Anmeldung selbst. Lediglich der Anmeldestatus wird abgefragt.
 
-Das Programm bündelt die Absätze, lässt sie mit Fachvokabular aus dem Regattasport übersetzen und überprüft Anzahl, Reihenfolge und leere Rückgaben. Die Übersetzung wird mit `codex exec` in einem temporären Verzeichnis gestartet. Fotos lädt die EXE direkt von korsar.pl und bettet sie selbst ein. Texte, die nur als Bild vorliegen, bleiben im Original. Externe Galerien und verlinkte PDFs werden nicht importiert.
+Jeder Textabschnitt durchläuft zwei Schritte. Zuerst übersetzt Codex mit dem Fachwortschatz der Korsar-Segler. Anschließend redigiert Codex die deutsche Fassung im Zusammenhang und gleicht sie mit dem polnischen Original ab. Dabei soll die Stimme des Autors mit ihrem Humor erhalten bleiben. Das beansprucht zusätzliches Codex-Kontingent. Das Programm prüft nach beiden Durchgängen die Anzahl und Reihenfolge der Absätze und weist leere Antworten zurück. Die Übersetzung wird mit `codex exec` in einem temporären Verzeichnis gestartet. Fotos lädt die EXE direkt von korsar.pl und bettet sie selbst ein. Texte, die nur als Bild vorliegen, bleiben im Original. Externe Galerien und verlinkte PDFs werden nicht importiert.
 
 ## Auswahl und Dateien
 

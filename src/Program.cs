@@ -52,8 +52,10 @@ internal static class Program {
                     try {
                         if(File.Exists(path)) { skipped++; log("Vorhanden · "+entry.Title); continue; }
                         log(prefix+entry.Title);
-                        progress(i*100/total,prefix+"Übersetze …");
-                        string translated=chat.Translate(entry,(n,max)=>progress((int)((i+0.8*n/max)*100/total),prefix+"Text "+n+"/"+max));
+                        string translated=chat.Translate(entry,(n,max,stage)=>progress(
+                            (int)((i+0.8*n/max)*100/total),prefix+stage+" …"));
+                        if(ChatGPT.NeedsEdit(translated) || entry.Blocks.Any(b=>b.Kind!="img" && ChatGPT.NeedsEdit(b.Text)))
+                            warn("Wortwahl oder Wochentag bitte prüfen · "+entry.Title);
                         int expected=entry.Blocks.Count(b=>b.Kind=="img"),current=0,count;
                         using(var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)) {
                             count=Odt.Export(output,entry,translated,year,url=>{
@@ -137,10 +139,10 @@ internal sealed class MainForm : Form {
         Place(folder,28,220,554,32,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Korsar-Berichte ChatGPT"));
         Place(browse,593,218,112,30,"Wählen …");
         ButtonStyle(browse,Color.FromArgb(221,232,240),navy);
-        Place(new Label{ForeColor=Color.FromArgb(64,91,112)},28,255,679,27,"Die Texte gehen an OpenAI. Die Übersetzung nutzt dein Codex-Kontingent.");
+        Place(new Label{ForeColor=Color.FromArgb(64,91,112)},28,255,679,27,"Übersetzung und Redaktion nutzen dein Codex-Kontingent. Ausgabe im Unterordner „Redigiert“.");
         Place(run,28,291,404,45,"Jahr übersetzen und speichern");
         ButtonStyle(run,teal,Color.White);
-        Place(open,446,291,259,45,"Jahresordner öffnen");
+        Place(open,446,291,259,45,"Berichte öffnen");
         ButtonStyle(open,Color.FromArgb(221,232,240),navy);
         Place(state,28,358,677,27,"Bereit");
         Place(bar,28,386,677,9);
@@ -168,7 +170,7 @@ internal sealed class MainForm : Form {
     string Target() {
         if(String.IsNullOrWhiteSpace(folder.Text) || !Path.IsPathRooted(folder.Text.Trim()))
             throw new IOException("Bitte einen vollständigen Zielpfad auswählen.");
-        return Path.Combine(Path.GetFullPath(folder.Text.Trim()),year.Value.ToString());
+        return Path.Combine(Path.GetFullPath(folder.Text.Trim()),year.Value.ToString(),"Redigiert");
     }
     async void RunClicked(object sender,EventArgs args) {
         if(source!=null) { source.Cancel(); run.Enabled=false; state.Text="Breche ab …"; return; }

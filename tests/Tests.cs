@@ -11,6 +11,15 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 namespace Korsar {
 internal static class Tests {
+    const string Rough="Die Crew der „Szach“ traf am 19.06. /Freitag/ am Regattaort ein … aus verschiedenen Ecken Polens.";
+    const string Edited="Am Freitag, dem 19. Juni, kam die Crew der „Szach“ aus verschiedenen Ecken Polens am Regattaort zusammen.";
+    public sealed class Input { public Row[] parts {get;set;} }
+    public sealed class Row {
+        public int id {get;set;}
+        public string kind {get;set;}
+        public string original {get;set;}
+        public string draft {get;set;}
+    }
     static int checks;
     static void Check(bool success,string label) {
         if(!success) throw new Exception(label);
@@ -38,10 +47,18 @@ internal static class Tests {
                 string input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8).ReadToEnd();
                 var json=new System.Web.Script.Serialization.JavaScriptSerializer();
                 json.DeserializeObject(File.ReadAllText("schema.json"));
-                var job=json.Deserialize<ChatGPT.Reply>(input.Substring(input.IndexOf('\n')+1));
-                if(job.parts.Length!=2 || !job.parts[1].text.Contains("jeziorze")) return 7;
-                job.parts[1].text="Die Regatta fand auf dem See statt.";
-                File.WriteAllText("result.json",json.Serialize(job));
+                var job=json.Deserialize<Input>(input.Substring(input.LastIndexOf('\n')+1));
+                if(job.parts.Length!=2 || !job.parts[1].original.Contains("/piątek/") ||
+                   job.parts[0].kind!="title" || job.parts[1].kind!="p") return 7;
+                bool editing=job.parts[1].draft!=null;
+                bool retry=input.Contains("Im letzten Entwurf");
+                if(editing && (!input.Contains("Schlussredakteur") || !input.Contains("bolid"))) return 8;
+                if(editing && job.parts[1].draft!=(retry?"Korsar-Rennmaschinen":Rough)) return 10;
+                if(!editing && !input.Contains("Übersetze den gesamten")) return 9;
+                var result=new ChatGPT.Reply { parts=job.parts.Select(x=>new ChatGPT.Part {
+                    id=x.id, text=x.id==1?"Regatta 2026":retry?Edited:editing?"Korsar-Rennmaschinen":Rough
+                }).ToArray() };
+                File.WriteAllText("result.json",json.Serialize(result));
                 return 0;
             }
             if(args.Contains("--live")) {
@@ -94,21 +111,31 @@ internal static class Tests {
                 if(url==Archive.Index) result="<h5>Test 2026</h5><a href='/test/'>Zobacz więcej</a>";
                 else if(url==Archive.Category) result="<h2><a href='/skip/'>Regaty 2025</a></h2>";
                 else if(url=="https://korsar.pl/test/") result="<link rel='alternate' href='/wp-json/wp/v2/posts/37'>";
-                else if(url.Contains("posts/37?")) result=@"{""date"":""2026-05-01"",""content"":{""rendered"":""<p>Regaty odbyły się na jeziorze.</p><img src='/test.jpg'>""}}";
+                else if(url.Contains("posts/37?")) result=@"{""date"":""2026-05-01"",""content"":{""rendered"":""<p>Załoga „Szacha” na miejsce dotarła w dniu 19.06. /piątek/ …z różnych stron Polski.</p><img src='/test.jpg'>""}}";
                 else if(url=="https://korsar.pl/test.jpg") return data;
                 else throw new Exception("URL "+url);
                 return Encoding.UTF8.GetBytes(result);
             };
             {
                 var target=Path.Combine(dir,"ChatGPT");
-                var summary=Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture);
+                var steps=new List<string>();
+                var summary=Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>steps.Add(s),fixture);
+                Check(steps.Count>=2 && steps[0].Contains("Übersetze") && steps[1].Contains("Redigiere"),"Redaktion folgt auf Übersetzung");
+                Check(steps.Any(t=>t.Contains("Prüfe Formulierungen")),"Unübliche Wortwahl löst Korrektur aus");
                 Check(summary.StartsWith("1 gespeichert") && summary.EndsWith("0 Hinweise"),"Jahreslauf mit simuliertem Dienst");
                 var resultFile=Directory.GetFiles(target,"*.odt").Single();
                 Inspect(resultFile,1);
                 using(var z=ZipFile.OpenRead(resultFile))
-                using(var input=z.GetEntry("content.xml").Open()) Check(XDocument.Load(input).Root.Value.Contains("auf dem See"),"Übersetzung im ODT");
+                using(var input=z.GetEntry("content.xml").Open()) {
+                    var prose=XDocument.Load(input).Root.Value;
+                    Check(prose.Contains(Edited),"Redigierter Szach-Absatz im ODT (simulierte Redaktion)");
+                    Check(!prose.Contains("/Freitag/") && !prose.Contains(Rough),"Keine Rohfassung im ODT");
+                }
                 Check(Program.Run(2026,target,chat,CancellationToken.None,Console.WriteLine,(n,s)=>{},fixture).Contains("1 vorhanden"),"Fortsetzen");
             }
+            Check(ChatGPT.NeedsEdit(Rough) && ChatGPT.NeedsEdit("Korsar-Rennmaschinen") &&
+                  ChatGPT.NeedsEdit("die Rennmaschine") && !ChatGPT.NeedsEdit(Edited) &&
+                  !ChatGPT.NeedsEdit("Auf dem Bootsplatz lagen zehn Korsare."),"Wochentag und Wortwahl");
             var source=new List<ChatGPT.Part>{new ChatGPT.Part{id=1,text="Tekst"}};
             foreach(string bad in new[]{@"{""parts"":[]}",@"{""parts"":[{""id"":2,""text"":""Test""}]}",@"{""parts"":[{""id"":1,""text"":"" ""}]}"}) {
                 bool rejected=false;
