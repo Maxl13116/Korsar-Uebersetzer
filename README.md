@@ -1,0 +1,35 @@
+# Korsar · Regattaberichte
+
+Windows-Programm für die [Regattaberichte der polnischen Korsar-Flotte](https://korsar.pl/sprawozdania-z-regat/). Es übersetzt polnische Beiträge ins Deutsche und speichert für jeden Beitrag eine bearbeitbare ODT-Datei mit eingebetteten Fotos.
+
+## Einmal verbinden
+
+1. ZIP entpacken und **Korsar-Regattaberichte.exe** starten. Windows x64, .NET Framework 4.8 und Internetzugang sind erforderlich.
+2. **ChatGPT verbinden** anklicken. Die EXE sucht eine bereits vorhandene Codex CLI. Falls sie fehlt, bietet das Programm die Installation des offiziellen Pakets `@openai/codex` über Node.js und npm unter `%LOCALAPPDATA%\Korsar-Regattaberichte\CLI` an. Die Installation beginnt erst nach deiner Bestätigung.
+3. Bei Bedarf im Browser mit dem eigenen ChatGPT-Konto anmelden. Das Fenster der ChatGPT-Desktop-App kann geschlossen bleiben. Bei erfolgreicher Verbindung erscheint im Programm »Mit ChatGPT angemeldet«.
+
+Falls Node.js oder npm fehlen, kannst du die [offizielle Codex CLI](https://developers.openai.com/codex/cli/) direkt über die Windows-Anleitung installieren. Anschließend die EXE erneut öffnen. Wenn der Browser zur Anmeldung nicht startet, in PowerShell `codex login` ausführen, sofern die CLI systemweit im Suchpfad verfügbar ist. Für eine lokal durch die EXE installierte Version funktioniert in PowerShell auch `& "$env:LOCALAPPDATA\Korsar-Regattaberichte\CLI\node_modules\.bin\codex.cmd" login`.
+
+## Berichte erstellen
+
+1. Jahr und Speicherort wählen. Standardmäßig wird unter »Dokumente → Korsar-Berichte ChatGPT« ein Jahresordner angelegt.
+2. **Jahr übersetzen und speichern** anklicken. Nach dem Lauf führt **Jahresordner öffnen** zu den ODTs und zum Protokoll.
+3. Namen, Segelnummern, Ergebnisse, Datumsangaben und Fachbegriffe redaktionell prüfen. Das Original ist in jedem Dokument verlinkt.
+
+## Übersetzung und Konto
+
+Texte und Überschriften werden online über [Codex mit deinem ChatGPT-Konto](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) übersetzt. Ein separater API-Schlüssel ist nicht vorgesehen. Die Nutzung zählt zum Codex-Kontingent deines Kontos. Bei Erreichen des Limits später erneut starten. Die EXE liest keine Anmeldedateien oder Browser-Cookies. Codex verwaltet die Anmeldung selbst. Lediglich der Anmeldestatus wird abgefragt.
+
+Das Programm bündelt die Absätze, lässt sie mit Fachvokabular aus dem Regattasport übersetzen und überprüft Anzahl, Reihenfolge und leere Rückgaben. Die Übersetzung wird mit `codex exec` in einem temporären Verzeichnis gestartet. Fotos lädt die EXE direkt von korsar.pl und bettet sie selbst ein. Texte, die nur als Bild vorliegen, bleiben im Original. Externe Galerien und verlinkte PDFs werden nicht importiert.
+
+## Auswahl und Dateien
+
+Die Übersicht und die paginierte Kategorie »Sprawozdanie« werden zusammengeführt. Auch Auslandsregatten im polnischen Archiv zählen. Vorrang hat das Jahr im Titel. Bei fehlender Jahreszahl dienen ein Datum am Textanfang, das Veröffentlichungsjahr und weitere Jahresangaben als Anhaltspunkte. Unklare Artikel stehen im Protokoll. Die Zuordnung ohne Titeljahr ist eine Schätzung.
+
+Der Dateiname enthält den polnischen Archivtitel und eine kurze Kennung des Artikellinks. Bestehende Dateien mit demselben Namen werden übersprungen. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
+
+## Entwicklung
+
+Unter Windows x64 im Projektordner mit PowerShell `./build.ps1` ausführen. Die Datei entsteht in `dist`. Der Build verwendet den mit .NET Framework gelieferten C#-Compiler und benötigt keine NuGet-Pakete. Die Tests simulieren die externen Dienste und prüfen unter anderem Bilder und XML im ODT, die Jahresauswahl und wiederholte Läufe.
+
+Hinzufügen von `-Live` prüft zusätzlich den Zugriff auf das Archiv 2026 und ein Foto. GitHub Actions stellt die EXE nach den lokalen Tests bereit. Die Online-Stichprobe ruft ausschließlich korsar.pl auf. Der Test der Codex-Anbindung verwendet einen simulierten Prozess. Persönliche Anmeldedaten werden für den Build nicht benötigt und gehören nicht in das Repository. Für eine echte Übersetzungsprobe die EXE mit dem eigenen Konto starten.
