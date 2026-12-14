@@ -44,17 +44,19 @@ jobs:
         with:
           name: Korsar-Regattaberichte-v1.0.${{ github.run_number }}
           path: dist
-      - name: Geprüfte EXE im privaten Repository veröffentlichen
+      - name: Geprüfte EXE und Versionsdatei veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: v1.0.${{ github.run_number }}
         run: |
           set -eu
-          test "$(gh api "repos/$GH_REPO" --jq .private)" = true
+          test "$(gh api "repos/$GH_REPO" --jq .visibility)" = public
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          digest=$(sha256sum dist/Korsar-Regattaberichte.exe | cut -d' ' -f1)
+          printf '{"tag":"%s","digest":"sha256:%s"}\n' "$TAG" "$digest" > dist/Korsar-Update.json
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/Korsar-Regattaberichte.exe --target "$GITHUB_SHA" --latest --title "Korsar-Regattaberichte $TAG" --notes "Windows x64 · EXE herunterladen und starten. Die Versionsnummer steht oben rechts im Fenster."
+            gh release create "$TAG" dist/Korsar-Regattaberichte.exe dist/Korsar-Update.json --target "$GITHUB_SHA" --latest --title "Korsar-Regattaberichte $TAG" --notes "Windows x64 · EXE herunterladen und starten. Die Versionsnummer steht oben rechts im Fenster."
           fi
           gh release view "$TAG" --json url --jq .url
 
@@ -71,10 +73,12 @@ jobs:
       - name: Testprogramm bauen
         shell: pwsh
         run: ./build.ps1
-      - name: Update über private GitHub-API prüfen
+      - name: Öffentlichen Update-Download ohne GitHub-Anmeldung prüfen
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          ./build/Tests.exe --verify-release
-          if ($LASTEXITCODE) { throw 'Download oder Prüfsumme fehlerhaft' }
+          for ($attempt=1; $attempt -le 3; $attempt++) {
+            ./build/Tests.exe --verify-release
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Start-Sleep -Seconds 8
+          }
+          throw 'Download oder Prüfsumme fehlerhaft'

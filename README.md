@@ -4,11 +4,9 @@ Windows-Programm für die [Regattaberichte der polnischen Korsar-Flotte](https:/
 
 ## Download und Updates
 
-Die [neueste Windows-EXE](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte.exe) steht im privaten Repository. Für den Download bei GitHub anmelden. Das Programm läuft als einzelne EXE in einem beschreibbaren Ordner. Alternativ lässt sich die ZIP aus einem erfolgreichen Actions-Lauf entpacken.
+Die [neueste Windows-EXE](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte.exe) in einem beschreibbaren Ordner speichern und starten. Für den Download und alle Updates ist keine GitHub-Anmeldung nötig. Wer noch Version 1.0.5 oder älter verwendet, lädt die neue EXE einmal manuell herunter.
 
-Oben rechts zeigt **Updates prüfen** die installierte Version. Über **Neueste Version auf GitHub** gelangst du mit der normalen Browser-Anmeldung zur Downloadseite. Dafür brauchst du kein zusätzliches Token.
-
-Optional kann die App die Version selbst vergleichen, herunterladen und nach Bestätigung installieren. Dafür einmal ein [Fine-grained GitHub-Token](https://github.com/settings/personal-access-tokens/new?name=Korsar-Updates&contents=read) anlegen. Unter **Only select repositories** ausschließlich **Korsar-Uebersetzer** wählen, bei **Contents** reicht **Read-only**. Das Token nur im Updatefenster eingeben. Auf Wunsch speichert Windows es verschlüsselt für das aktuelle Benutzerkonto. **Token entfernen** löscht die lokale Kopie. Die ChatGPT-Anmeldung bleibt davon unabhängig.
+**Updates prüfen** oben rechts vergleicht deine Version mit der aktuellen öffentlichen Veröffentlichung. Bei einer neueren Version **Update installieren** wählen. Die App startet danach neu. Über **GitHub öffnen** erreichst du alternativ die [Downloadseite](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest).
 
 Vor einem Austausch prüft die App die SHA-256-Prüfsumme und Versionsnummer. Die bisherige EXE bleibt als Sicherung mit Endung .bak im Programmordner. Während ein Bericht erstellt wird, ist der Updatebutton gesperrt.
 

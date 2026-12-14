@@ -68,11 +68,15 @@ internal static class Tests {
                 return 0;
             }
             if(args.Contains("--verify-release")) {
-                string key=Environment.GetEnvironmentVariable("GH_TOKEN");
-                var release=Updater.Latest(key,CancellationToken.None);
+                var release=Updater.Latest(CancellationToken.None);
                 Check(release.Version==Updater.Current,"Version auf GitHub");
-                var downloaded=Updater.Download(release,key,CancellationToken.None);
-                Check(downloaded.Length>10000,"Release und SHA-256 auf GitHub");
+                var downloaded=Updater.Download(release,CancellationToken.None);
+                Check(downloaded.Length>10000,"Öffentlicher Download und SHA-256 ohne Anmeldung");
+                var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".exe");
+                try {
+                    File.WriteAllBytes(path,downloaded);
+                    Check(System.Reflection.AssemblyName.GetAssemblyName(path).Version==Updater.Current,"Versionsnummer der veröffentlichten EXE");
+                } finally { File.Delete(path); }
                 return 0;
             }
             if(args.Contains("--live")) {
@@ -201,8 +205,13 @@ internal static class Tests {
             int warnings=0;
             using(var stream=new MemoryStream()) Check(Odt.Export(stream,item,"Test",2026,url=>{throw new IOException();},s=>warnings++)==0 && warnings==2,"Fehlende Bilder");
             var digest="sha256:"+new string('a',64);
-            var rel=Updater.Parse(@"{""tag_name"":""v1.0.100"",""assets"":[{""id"":42,""name"":""Korsar-Regattaberichte.exe"",""digest"":"""+digest+@"""}]}");
-            Check(rel.Version>new Version(1,0,99,0) && rel.Binary.id==42,"Numerischer Versionsvergleich");
+            var rel=Updater.Parse(@"{""tag"":""v1.0.100"",""digest"":"""+digest+@"""}");
+            Check(rel.Version>new Version(1,0,99,0),"Numerischer Versionsvergleich");
+            Check(Updater.IsDownload(new Uri("https://github.com/Maxl13116/Korsar-Uebersetzer/releases/download/v1.0.6/Korsar-Update.json")) &&
+                Updater.IsDownload(new Uri("https://release-assets.githubusercontent.com/file")),"GitHub-Weiterleitungen");
+            Check(!Updater.IsDownload(new Uri("http://release-assets.githubusercontent.com/file")) &&
+                !Updater.IsDownload(new Uri("https://github.com/example/example/releases/download/file")) &&
+                !Updater.IsDownload(new Uri("https://release-assets.githubusercontent.com.example.org/file")),"Fremde Update-Ziele ausgeschlossen");
             bool failed=false;
             try { Updater.Verify(data,digest); } catch(InvalidDataException) { failed=true; }
             Check(failed,"Falsche Prüfsumme abgelehnt");
