@@ -101,7 +101,24 @@ internal static class Updater {
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write)) output.Write(bytes,0,bytes.Length);
             if(AssemblyName.GetAssemblyName(temp).Version!=rel.Version) throw new InvalidDataException("Versionsnummer stimmt nicht überein.");
             Swap(path,temp,start);
+            UpdateInstalledVersion(path,rel.Version);
         } finally { if(File.Exists(temp)) File.Delete(temp); }
+    }
+
+    // The portable EXE uses the same updater. Only refresh our own Setup entry.
+    static void UpdateInstalledVersion(string path,Version version) {
+        const string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Maxl13116.Korsar-Regattaberichte_is1";
+        try {
+            using(var entry=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key,true)) {
+                if(entry==null) return;
+                string dir=entry.GetValue("InstallLocation") as string;
+                if(!String.IsNullOrEmpty(dir) && String.Equals(Path.Combine(dir,BinaryName),path,StringComparison.OrdinalIgnoreCase))
+                    entry.SetValue("DisplayVersion",version.ToString(3));
+            }
+        } catch(Exception ex) {
+            // A Windows display metadata error must not undo a successful restart.
+            Trace.TraceWarning(ex.Message);
+        }
     }
 
     internal static void Swap(string path,string temp,Action<string> start) {

@@ -18,11 +18,25 @@ jobs:
       - name: EXE erstellen und lokal testen
         shell: pwsh
         run: ./build.ps1
+      - name: Windows-Setup bauen und Installation zweimal sowie Deinstallation testen
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup fehlt' }
+          }
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=1.0.$env:GITHUB_RUN_NUMBER" packaging\Korsar.iss
+          if ($LASTEXITCODE) { throw 'Setup-Build fehlgeschlagen' }
+          ./packaging/Test-Setup.ps1
       - name: Windows-EXE bereitstellen
         uses: actions/upload-artifact@v7
         with:
           name: Korsar-Regattaberichte-v1.0.${{ github.run_number }}
-          path: dist/Korsar-Regattaberichte.exe
+          path: |
+            dist/Korsar-Regattaberichte.exe
+            dist/Korsar-Regattaberichte-Setup.exe
           if-no-files-found: error
       - name: Online-Stichprobe mit korsar.pl und Bilddownload
         timeout-minutes: 6
@@ -56,9 +70,12 @@ jobs:
           digest=$(sha256sum dist/Korsar-Regattaberichte.exe | cut -d' ' -f1)
           printf '{"tag":"%s","digest":"sha256:%s"}\n' "$TAG" "$digest" > dist/Korsar-Update.json
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" dist/Korsar-Regattaberichte.exe dist/Korsar-Update.json --target "$GITHUB_SHA" --latest --title "Korsar-Regattaberichte $TAG" --notes "Windows x64 · EXE herunterladen und starten. Die Versionsnummer steht oben rechts im Fenster."
+            gh release create "$TAG" dist/Korsar-Regattaberichte-Setup.exe dist/Korsar-Regattaberichte.exe dist/Korsar-Update.json --target "$GITHUB_SHA" --latest --title "Korsar-Regattaberichte $TAG" --notes "Für Windows x64 die Datei **Korsar-Regattaberichte-Setup.exe** herunterladen und ausführen. Das Setup erstellt einen Startmenüeintrag und auf Wunsch ein Desktopsymbol. Die EXE ohne Setup ist die portable Variante."
           fi
           gh release view "$TAG" --json url --jq .url
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$TAG/Korsar-Regattaberichte-Setup.exe" -o "$RUNNER_TEMP/setup.exe"
+          cmp dist/Korsar-Regattaberichte-Setup.exe "$RUNNER_TEMP/setup.exe"
+          echo 'OK  Public setup download matches tested installer'
 
   verify:
     needs: release

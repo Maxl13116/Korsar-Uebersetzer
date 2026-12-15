@@ -4,7 +4,11 @@ Windows-Programm für die [Regattaberichte der polnischen Korsar-Flotte](https:/
 
 ## Download und Updates
 
-Die [neueste Windows-EXE](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte.exe) in einem beschreibbaren Ordner speichern und starten. Für den Download und alle Updates ist keine GitHub-Anmeldung nötig. Wer noch Version 1.0.5 oder älter verwendet, lädt die neue EXE einmal manuell herunter.
+**[Windows-Setup herunterladen](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte-Setup.exe)** und die Datei **Korsar-Regattaberichte-Setup.exe** ausführen. Das Setup installiert das Programm für dein Windows-Konto ohne Administratorrechte. Es erstellt einen Eintrag im Startmenü. Die Option für das Desktop-Symbol ist vorausgewählt. Das Fenster lässt sich am Rand vergrößern oder maximieren.
+
+**Umstieg von der portablen Version** – Schließe das Programm und starte das Setup einmal. Deine ODTs bleiben an ihrem Speicherort. Starte die App danach über das neue Symbol. Die [portable EXE](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest/download/Korsar-Regattaberichte.exe) und ihr Update-Knopf installieren keine Verknüpfungen.
+
+Zum Entfernen unter **Einstellungen → Apps → Installierte Apps** nach **Korsar-Regattaberichte** suchen und **Deinstallieren** wählen. Eigene Berichte und die separat eingerichtete Codex CLI bleiben erhalten. Downloads und Updates funktionieren ohne GitHub-Anmeldung.
 
 **Updates prüfen** oben rechts vergleicht deine Version mit der aktuellen öffentlichen Veröffentlichung. Bei einer neueren Version **Update installieren** wählen. Die App startet danach neu. Über **GitHub öffnen** erreichst du alternativ die [Downloadseite](https://github.com/Maxl13116/Korsar-Uebersetzer/releases/latest).
 
@@ -45,6 +49,8 @@ Die Dateien werden pro Jahr ab dem ersten Regattatag nummeriert, zum Beispiel **
 Ein erneuter Jahreslauf erkennt bestehende Exporte in **Fertige Berichte** am enthaltenen Quellenlink und passt bei Bedarf die Dateinummer an. Der Inhalt bleibt unverändert. Die Nummer einer fehlgeschlagenen Übersetzung bleibt bis zum nächsten Lauf frei. Für eine neue Übersetzung einen anderen Zielordner wählen oder die alte Datei umbenennen. Bei fehlenden Bildern bleibt eine eigene Fassung mit der Endung **.unvollständig.odt** erhalten. Ein neuer Lauf probiert diese Beiträge erneut. Bei einem Abbruch bleiben abgeschlossene Dokumente erhalten.
 
 ## Entwicklung
+
+Nach dem Build erstellt Inno Setup 6 mit `ISCC.exe /DAppVersion=1.0.0 packaging\Korsar.iss` die Installationsdatei in `dist`. GitHub Actions setzt dafür die jeweilige Buildnummer ein und prüft Erstinstallation, erneute Installation, Verknüpfungen und Deinstallation auf Windows.
 
 Unter Windows x64 im Projektordner mit PowerShell `./build.ps1` ausführen. Die Datei entsteht in `dist`. Der Build verwendet den mit .NET Framework gelieferten C#-Compiler und benötigt keine NuGet-Pakete. Die Tests simulieren die externen Dienste und prüfen unter anderem Bilder und XML im ODT, die Jahresauswahl und wiederholte Läufe.
 

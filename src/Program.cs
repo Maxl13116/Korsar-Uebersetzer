@@ -171,12 +171,16 @@ internal sealed class MainForm : Form {
         b.BackColor=bg; b.ForeColor=fg; b.Cursor=Cursors.Hand; b.Font=new Font("Segoe UI",10,FontStyle.Bold);
     }
     public MainForm() {
+        SuspendLayout();
         Text="Korsar · Regattaberichte";
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10);
         AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
         ClientSize=new Size(734,604); BackColor=Color.FromArgb(242,246,249);
         ForeColor=navy; StartPosition=FormStartPosition.CenterScreen;
-        FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
+        FormBorderStyle=FormBorderStyle.Sizable;
+        MaximizeBox=true;
+        MinimumSize=SizeFromClientSize(new Size(734,544));
         var banner=new Panel {BackColor=navy};
         Place(banner,0,0,734,100);
         banner.Paint+=(sender,args)=>{
@@ -193,7 +197,7 @@ internal sealed class MainForm : Form {
         update.SetBounds(536,18,169,38);
         ButtonStyle(update,teal,Color.White);
         banner.Controls.Add(update);
-        banner.Controls.Add(new Label {Text=Updater.VersionText,Location=new Point(536,61),Size=new Size(169,26),TextAlign=ContentAlignment.TopCenter,ForeColor=Color.FromArgb(185,221,233)});
+        banner.Controls.Add(new Label {Anchor=AnchorStyles.Top|AnchorStyles.Right,Text=Updater.VersionText,Location=new Point(536,61),Size=new Size(169,26),TextAlign=ContentAlignment.TopCenter,ForeColor=Color.FromArgb(185,221,233)});
         update.Click+=(s,e)=>Updater.Show(this);
         Caption("Jahr",28,120,110); Caption("Übersetzung über ChatGPT",162,120,278);
         year.Minimum=1900; year.Maximum=2100; year.Value=DateTime.Today.Year;
@@ -220,6 +224,11 @@ internal sealed class MainForm : Form {
         history.BackColor=Color.White; history.ForeColor=navy; history.BorderStyle=BorderStyle.FixedSingle;
         history.Font=new Font("Segoe UI",9.5f);
         Place(history,28,450,677,126);
+        const AnchorStyles right=AnchorStyles.Top|AnchorStyles.Right;
+        const AnchorStyles wide=right|AnchorStyles.Left;
+        banner.Anchor=folder.Anchor=run.Anchor=layout.Anchor=state.Anchor=bar.Anchor=wide;
+        update.Anchor=connect.Anchor=browse.Anchor=open.Anchor=right;
+        history.Anchor=wide|AnchorStyles.Bottom;
         browse.Click+=(s,e)=>{
             using(var dialog=new FolderBrowserDialog{Description="Zielordner für die Regattaberichte auswählen",SelectedPath=folder.Text})
                 if(dialog.ShowDialog(this)==DialogResult.OK) folder.Text=dialog.SelectedPath;
@@ -236,6 +245,7 @@ internal sealed class MainForm : Form {
         run.Click+=RunClicked;
         FormClosing+=(s,e)=>{ if(source!=null) { source.Cancel(); e.Cancel=true; state.Text="Breche ab …"; } };
         AcceptButton=run;
+        ResumeLayout(true);
     }
     string Target() {
         if(String.IsNullOrWhiteSpace(folder.Text) || !Path.IsPathRooted(folder.Text.Trim()))

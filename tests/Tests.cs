@@ -270,6 +270,20 @@ internal static class Tests {
                     view.Save("fenster.png",System.Drawing.Imaging.ImageFormat.Png);
                 }
                 Check(form.Controls.OfType<Button>().Count()==5,"Fenster");
+                Check(form.MaximizeBox && form.FormBorderStyle==FormBorderStyle.Sizable && form.Icon!=null,"Fenster mit Symbol und Maximieren");
+                var log=form.Controls.OfType<TextBox>().Single(t=>t.Multiline);
+                var folder=form.Controls.OfType<TextBox>().Single(t=>!t.Multiline);
+                var banner=form.Controls.OfType<Panel>().Single();
+                var update=banner.Controls.OfType<Button>().Single();
+                var choose=form.Controls.OfType<Button>().Single(b=>b.Text.StartsWith("Wählen"));
+                var bounds=log.Bounds;
+                int left=update.Left, width=folder.Width, gap=choose.Left-folder.Right;
+                var original=form.ClientSize;
+                form.ClientSize=new Size(original.Width+240,original.Height+112);
+                Check(log.Width==bounds.Width+240 && log.Height==bounds.Height+112,"Protokoll wächst in beide Richtungen");
+                Check(update.Left==left+240 && folder.Width==width+240 && choose.Left-folder.Right==gap && gap>0,"Update und Ordnerauswahl bleiben rechts");
+                form.ClientSize=original;
+                Check(log.Bounds==bounds && update.Left==left,"Fenstergröße wiederhergestellt");
                 Check(form.Controls.OfType<Panel>().SelectMany(box=>box.Controls.OfType<Button>()).Any(b=>b.Text=="Updates prüfen"),"Update-Schaltfläche");
             }
             Console.WriteLine(checks+" Prüfungen erfolgreich.");
